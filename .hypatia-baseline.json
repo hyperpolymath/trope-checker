@@ -1,0 +1,1 @@
+[{"expires_at":"2026-12-20","file":".github/workflows/instant-sync.yml","note":"audit mode kept until instant-sync has a first successful run to observe","rule_module":"research_extensions","severity":"high","type":"RE002"}]
