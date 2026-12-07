@@ -183,16 +183,19 @@ the conformance cases `overflow-*` and `no-overflow-at-max` on both cores.
 Verus has no harness in this repository, so no Verus check was run on this
 change or on the code before it (PROOF-POLICY §1.2 asks for both verifiers).
 
-*Idris2 reference, Nat comparison at run time (7 Dec 2026): one unchecked
-rewrite rule, backed by a checked lemma.* `Data.Nat.lte` recurses once per unit,
-so the reference did not answer when a floor and a loss were both near the IR
-integer bound. `Trope/Fidelity.idr` now carries `lteFast` (one `compareNat`,
-which the backend runs on machine integers), the total proof
-`lteFastOk : lte a b = lteFast a b`, and `%transform "lte-compareNat"`, which
-makes compiled code call `lteFast` for `lte`. Idris2 does not check a
-`%transform` rule against its justification. The reliance is: the rule's two
-sides are the two sides of `lteFastOk`. No proof in the core changed, and the
-core typechecks under Idris 2 0.8.0 (local run, 7 Dec 2026).
+*Idris2 reference, Nat comparison (7 Dec 2026): `dLte` redefined; one ASSUMED
+compiler property.* `Data.Nat.lte` recurses once per unit, so the reference did
+not answer when a floor and a loss were both near the IR integer bound. The
+order on finite losses is now `lteN a b = notGT (compareNat a b)`, and
+`dLte (Q a) (Q b) = lteN b a` (owner ruling, 7 Dec 2026). No `%transform` rule
+is used. The Nat lemmas in `Trope/Fidelity.idr` and `lteTransB` in
+`Trope/Order.idr` are restated on `lteN`; two base cases now use the new lemma
+`lteNZero`. `lteNIsLte : lteN a b = lte a b` ties the new function to
+`Data.Nat.lte`. All 8 modules of `trope.ipkg` typecheck under Idris 2 0.8.0
+(local run, 7 Dec 2026). ASSUMED, not proved: the pinned compiler runs
+`compareNat` as one integer comparison (v0.8.0
+`src/Compiler/Opts/Constructor.idr`, `natHack`). This is a cost assumption only.
+If it failed, the reference would be slow, not wrong.
 
 *Rust order on deceptive values (divergence): RECORDED, owner ruling 13a
 (19 Nov 2026).* Agda (`TB/Order.agda`) and Idris2 (`Trope/Coords.idr`) put each

@@ -43,10 +43,11 @@ reject.
 * *The Idris2 reference did not answer on large losses (2026-12-07).*
 +
 `Data.Nat.lte` recurses once per unit, so comparing a floor and a loss that are
-both near 2^63 took about 2^63 steps. `Trope/Fidelity.idr` adds `lteFast`, the
-proof `lteFastOk` that it equals `lte`, and a `%transform` rule that makes
-compiled code use it. No proof changed. Idris2 does not check the rule against
-the lemma; that reliance is recorded in `docs/status/PROOF-STATUS.adoc`.
+both near 2^63 took about 2^63 steps. `dLte` now compares finite losses with
+`lteN`, defined through `compareNat`, which the compiler runs as one integer
+comparison. The Nat lemmas are restated on `lteN`, and `lteNIsLte` proves it
+equal to `Data.Nat.lte`. No `%transform` rule is used. The compiler behaviour
+is an assumption about cost; it is recorded in `docs/status/PROOF-STATUS.adoc`.
 
 * *Conformance (2026-12-07).* Five new cases (`overflow-max-plus-one`,
 `overflow-max-plus-max`, `overflow-floor-at-max`, `overflow-floor-inf`,
