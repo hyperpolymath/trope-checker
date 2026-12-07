@@ -42,7 +42,13 @@
 # `believe_me` on the lines after it until a later `*)`, and the stripper exited
 # 0; and a documentation line that only NAMED a banned construct failed the
 # gate. With no `lang` the behaviour is unchanged (all four block forms).
-BEGIN { inblk = 0; depth = 0; instr = 0; idris = (lang == "idris") }
+#
+# Run with `-v lang=rust` for Rust and Zig sources. Rust has `/* */` (which
+# NESTS) and `//` only; `(*` is a dereference, as in `Some(*n)`, and `/-`, `{-`
+# and `--` are ordinary operator text. Measured 2026-12-07: without the mode,
+# src/rust/src/lib.rs failed the scan with "unterminated block comment (*) )",
+# so tests/aspect_tests.sh exited non-zero on a clean tree.
+BEGIN { inblk = 0; depth = 0; instr = 0; idris = (lang == "idris"); rust = (lang == "rust") }
 {
   line = $0; out = ""; i = 1; n = length(line)
   while (i <= n) {
@@ -58,11 +64,11 @@ BEGIN { inblk = 0; depth = 0; instr = 0; idris = (lang == "idris") }
       if (c == "\"") { instr = 0; i++; continue }
       i++; continue
     }
-    if (!idris && two == "(*") { inblk = 1; depth = 1; nests = 1; open_tok = two; close_tok = "*)"; i += 2; continue }
-    if (!idris && two == "/-") { inblk = 1; depth = 1; nests = 1; open_tok = two; close_tok = "-/"; i += 2; continue }
-    if (two == "{-") { inblk = 1; depth = 1; nests = 1; open_tok = two; close_tok = "-}"; i += 2; continue }
-    if (!idris && two == "/*") { inblk = 1; depth = 1; nests = 0; open_tok = two; close_tok = "*/"; i += 2; continue }
-    if (two == "--" || (!idris && two == "//")) { break }
+    if (!idris && !rust && two == "(*") { inblk = 1; depth = 1; nests = 1; open_tok = two; close_tok = "*)"; i += 2; continue }
+    if (!idris && !rust && two == "/-") { inblk = 1; depth = 1; nests = 1; open_tok = two; close_tok = "-/"; i += 2; continue }
+    if (!rust && two == "{-") { inblk = 1; depth = 1; nests = 1; open_tok = two; close_tok = "-}"; i += 2; continue }
+    if (!idris && two == "/*") { inblk = 1; depth = 1; nests = (rust ? 1 : 0); open_tok = two; close_tok = "*/"; i += 2; continue }
+    if ((!rust && two == "--") || (!idris && two == "//")) { break }
     if (idris && substr(line, i, 3) == "|||") { break }
     c = substr(line, i, 1)
     if (c == "'" && substr(line, i - 1, 1) !~ /[A-Za-z0-9_'?!]/) {

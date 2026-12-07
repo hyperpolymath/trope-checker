@@ -450,6 +450,41 @@ aspect_canaries() {
     bad "an Idris2 documentation line that only names a banned construct fails the aspect scan"
   fi
   rm -rf "$d"
+  # Rust and Zig: `(*n)` is a dereference, not the start of a Coq comment. The
+  # scan needs one clean Idris2 file beside the Rust file, or it fails for having
+  # read no Idris2 and the canary would pass for the wrong reason. Measured
+  # 2026-12-07: against the pre-fix stripper the first of these FAILS.
+  w2="sor""ry"
+  rust_tree() {
+    mkdir -p "$1/src/idris2/Checker" "$1/src/rust"
+    printf -- '-- SPDX-License-Identifier: MPL-2.0\nmodule Checker.Clean\nok : ()\nok = ()\n' > "$1/src/idris2/Checker/Clean.idr"
+  }
+  d=$(scratch); rust_tree "$d"
+  printf -- '// SPDX-License-Identifier: MPL-2.0\nfn f(n: &u8) -> u8 { (*n) }\n' > "$d/src/rust/lib.rs"
+  if aspect_case "$d"; then
+    ok "a Rust dereference is not read as a Coq comment and does not fail the aspect scan"
+  else
+    bad "a Rust dereference (*n) fails the aspect scan as an unterminated comment"
+  fi
+  rm -rf "$d"
+  # The mode must not hide code: a banned word after a dereference is still found.
+  d=$(scratch); rust_tree "$d"
+  printf -- '// SPDX-License-Identifier: MPL-2.0\nfn f(n: &u8) -> u8 { (*n) }\nfn g() { let _ = %s; }\n' "$w2" > "$d/src/rust/lib.rs"
+  if aspect_case "$d"; then
+    bad "a banned word in Rust code after a dereference passes the aspect scan"
+  else
+    ok "a banned word in Rust code after a dereference still fails the aspect scan"
+  fi
+  rm -rf "$d"
+  # Rust block comments nest: the banned word is inside the outer comment.
+  d=$(scratch); rust_tree "$d"
+  printf -- '// SPDX-License-Identifier: MPL-2.0\n/* outer /* inner */ %s still comment */\nfn f() {}\n' "$w2" > "$d/src/rust/lib.rs"
+  if aspect_case "$d"; then
+    ok "a banned word inside a nested Rust block comment is a comment, not code"
+  else
+    bad "a banned word inside a nested Rust block comment fails the aspect scan"
+  fi
+  rm -rf "$d"
   d=$(scratch); mkdir -p "$d/src"
   if aspect_case "$d"; then
     bad "an aspect scan that read no Idris2 file reported a pass"
@@ -499,7 +534,7 @@ meta_canary
 echo
 # A canary group that silently stops running used to report "10/10" and exit 0.
 # The count is part of the claim.
-EXPECTED_CASES=48
+EXPECTED_CASES=51
 if [ "$((PASS+FAIL))" -ne "$EXPECTED_CASES" ]; then
   echo "gate falsifiability canaries: $((PASS+FAIL)) cases ran, $EXPECTED_CASES expected — a canary group did not run"
   exit 1

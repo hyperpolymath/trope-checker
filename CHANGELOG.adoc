@@ -10,6 +10,18 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
 
 ==== Added
 
+* *Aspect scan reads Rust; Rocq audit refuses any Admitted (2026-12-07).*
++
+`tests/aspect_tests.sh` exited non-zero on `main`: the comment stripper read the
+Rust dereference `(*p)` in `src/rust/src/lib.rs` as an unterminated Coq comment.
+The stripper gains a `lang=rust` mode (nested block comments, `//` only), picked
+by file extension, and the scan skips `.lake` build output. The Rocq audit
+inventoried only the statement keywords it knew, so an `Admitted` written as
+`Polymorphic Lemma`, `Example`, `Definition` or `Goal` passed 49 of 49. It now
+also refuses any `Admitted`, `admit` or `give_up` outside a comment. Three new
+canaries (51 cases) and an eighth planted control cover both. Measured with
+coqc 8.18.0 and Lean 4.16.0; the Agda and Idris2 legs were not run here.
+
 * *L4 in full and A2 (Fate is a chain) proved, and rechecked in Rocq and
 core Lean (2026-11-17).*
 +

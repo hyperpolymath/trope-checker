@@ -54,8 +54,20 @@ need_lean() {
 
 # rocq_audit FILE -> prints the receipt line; returns 1 on any defect.
 rocq_audit() {
-  local src="$1" dir base names expect got out rc
+  local src="$1" dir base names expect got out rc stripped
   dir="$(mktemp -d)"; base="AuditRatifiedOrder"
+  # Whole-file refusal, independent of the inventory below. The inventory can
+  # only list the statement forms it knows. Measured 2026-12-07 with coqc 8.18.0:
+  # an Admitted declaration written as Polymorphic Lemma, Monomorphic Theorem,
+  # Example, Definition or Goal was not inventoried, and the audit passed 49 of
+  # 49. An Admitted, admit or give_up outside a comment now fails, whatever
+  # introduced it.
+  if ! stripped="$(awk -f tests/lib/strip-proof-comments.awk "$src")"; then
+    echo "rocq audit: the comment stripper could not scan $src"; rm -rf "$dir"; return 1
+  fi
+  if grep -qE '\b(Admitted|admit|give_up)\b' <<<"$stripped"; then
+    echo "rocq audit: Admitted, admit or give_up outside a comment in $src"; rm -rf "$dir"; return 1
+  fi
   # Every statement keyword Coq 8.18 has, behind any run of locality words or
   # #[...] attributes. The earlier pattern knew only a bare Theorem or Lemma,
   # so "Local Lemma x : False. Admitted." was left out of the inventory and the
@@ -157,6 +169,10 @@ case "$MODE" in
     # Rocq: an Admitted declaration behind a locality word must be inventoried.
     { cat "$ROCQ_FILE"; printf '\nLocal Lemma planted_hidden : False. Admitted.\n'; } >"$t/L.v"
     expect_fail "Rocq Local Lemma left Admitted" rocq_audit "$t/L.v"
+    # Rocq: the inventory cannot list every statement form; an Admitted outside
+    # a comment must fail whatever keyword introduced it.
+    { cat "$ROCQ_FILE"; printf '\nPolymorphic Lemma planted_poly : False. Admitted.\n'; } >"$t/P.v"
+    expect_fail "Rocq Polymorphic Lemma left Admitted" rocq_audit "$t/P.v"
     # Rocq: a one-clause drift in a restated definition. withheld ▷b intact
     # = intact keeps every restated theorem TRUE (▷b stays monotone), so only
     # the bridge can see it; the failure must be at bridge_bcomp.
@@ -185,7 +201,7 @@ case "$MODE" in
     printf 'def onlyADef : Nat := 1\n' >"$t/E.lean"
     expect_fail "Lean empty audit domain" lean_check "$t/E.lean"
     [ "$bad" -eq 0 ] || fail "a planted defect was not caught"
-    echo "PASS: every planted defect was caught (7 controls)"
+    echo "PASS: every planted defect was caught (8 controls)"
     ;;
   *) echo "usage: $(basename "$0") rocq|lean|controls" >&2; exit 2 ;;
 esac
