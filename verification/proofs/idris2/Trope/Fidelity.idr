@@ -82,7 +82,14 @@ DecEq Delta where
 -- `Data.Nat.lte` recurses once per unit, and the Idris2 backends do not replace
 -- it: comparing two finite losses near the IR integer bound (2^63-1, calculus
 -- "Machine carrier") would take about 2^63 steps, so the reference checker never
--- answered. `compareNat` IS run as one machine-integer comparison. `lteFast` is
+-- answered. `compareNat` IS run as one machine-integer comparison: the compiler
+-- rewrites every call to it into `compareInteger` (Idris2 v0.8.0,
+-- `src/Compiler/Opts/Constructor.idr`, `natHack`, alongside `plus` and
+-- `equalNat`). Its Prelude definition is recursive and is not what runs. That
+-- rewrite is a property of the pinned compiler, ASSUMED here and not proved; the
+-- conformance cases `overflow-floor-at-max` and `no-overflow-at-max` do not
+-- finish without it, so a compiler that dropped it would hang the conformance
+-- run instead of passing it. `lteFast` is
 -- `lte` written through `compareNat`, `lteFastOk` proves the two equal on every
 -- input, and the `%transform` rule makes compiled code call `lteFast` wherever it
 -- says `lte`. Idris2 does not check a `%transform` rule: `lteFastOk`, with the
