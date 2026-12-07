@@ -62,3 +62,13 @@ fn m06_merge_compose_max() {
 fn m07_a2_reverted() {
     assert!(fate_le(&Fate::Dropped, &Fate::Predicated));
 }
+
+#[test]
+fn m08_dadd_wraps_on_overflow() {
+    assert!(dadd(&Delta::Q(i64::MAX), &Delta::Q(1)) == Delta::Inf);
+}
+
+#[test]
+fn m09_dadd_saturates_to_top() {
+    assert!(dadd(&Delta::Q(i64::MAX), &Delta::Q(i64::MAX)) == Delta::Inf);
+}

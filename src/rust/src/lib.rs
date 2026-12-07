@@ -149,7 +149,9 @@ impl<'a> P<'a> {
     /// Parse an integer at the current position.
     ///
     /// # Errors
-    /// Returns an error for invalid integers or values outside the `i64` range.
+    /// Returns an error for invalid integers or values outside the `i64` range
+    /// (`-2^63 ..= 2^63-1`). The bound is normative (`spec/calculus.adoc`, "Machine
+    /// carrier"); the Idris2 reference parser enforces the same one.
     pub fn number(&mut self) -> Result<Json, String> {
         let start = self.i;
         if self.s[self.i] == b'-' {
@@ -170,7 +172,7 @@ impl<'a> P<'a> {
             .map_err(|_| "bad number: not valid UTF-8".to_string())?
             .parse::<i64>()
             .map(Json::Num)
-            .map_err(|_| "bad number".into())
+            .map_err(|_| "bad number: not an integer in the i64 range".into())
     }
     /// Parse an array after its opening bracket.
     ///
@@ -323,14 +325,26 @@ pub fn dkey(d: &Delta) -> (u8, i64) {
         Delta::Top => (2, 0),
     }
 }
-#[cfg_attr(creusot, requires(d_no_ovf(a.deep_model(), b.deep_model())))]
+/// Add two fidelity losses. `Top` absorbs `Inf`, which absorbs finite losses.
+///
+/// Finite addition SATURATES: a sum outside the `i64` range is `Inf`, never a
+/// wrapped value. `Inf` is the least element of the carrier above every finite
+/// loss, so on non-negative operands this is the image of exact addition on
+/// ℕ ∪ {∞, ⊤} under the map that sends every finite loss above `i64::MAX` to
+/// `Inf` (`creusot_spec.rs`: `sat_hom`, `sat_floor`). It can only lose retention,
+/// and it leaves every verdict against a representable floor unchanged
+/// (`spec/calculus.adoc`, "Machine carrier"). There is no overflow precondition
+/// and no panic.
 #[cfg_attr(creusot, ensures(result.deep_model() == dadd_m(a.deep_model(), b.deep_model())))]
 #[must_use]
 pub fn dadd(a: &Delta, b: &Delta) -> Delta {
     match (a, b) {
         (Delta::Top, _) | (_, Delta::Top) => Delta::Top,
         (Delta::Inf, _) | (_, Delta::Inf) => Delta::Inf,
-        (Delta::Q(x), Delta::Q(y)) => Delta::Q(x + y),
+        (Delta::Q(x), Delta::Q(y)) => match x.checked_add(*y) {
+            Some(sum) => Delta::Q(sum),
+            None => Delta::Inf,
+        },
     }
 }
 // fate retention order: x ⊑ y (y retains at least as much as x).
@@ -367,11 +381,9 @@ pub fn fate_le(lo: &Fate, hi: &Fate) -> bool {
 ///
 /// `Present` is the identity; `Falsified` absorbs either operand, followed by
 /// `Dropped` and then `Predicated`. For attenuation, `Top` absorbs `Inf`, which
-/// absorbs finite losses. Zero attenuation is not normalised here.
-///
-/// # Panics
-/// Panics if finite loss addition overflows with overflow checks enabled.
-#[cfg_attr(creusot, requires(f_no_ovf(a.deep_model(), b.deep_model())))]
+/// absorbs finite losses. Zero attenuation is not normalised here. Finite losses
+/// whose sum leaves the `i64` range saturate to `Inf` (see [`dadd`]); this
+/// function has no overflow precondition and cannot panic.
 #[cfg_attr(creusot, ensures(result.deep_model() == fate_compose_m(a.deep_model(), b.deep_model())))]
 #[must_use]
 pub fn fate_compose(a: &Fate, b: &Fate) -> Fate {
@@ -489,7 +501,6 @@ pub fn epsilon() -> Grade {
         merge: Merge::Single,
     }
 }
-#[cfg_attr(creusot, requires(g_no_ovf(a.deep_model(), b.deep_model())))]
 #[cfg_attr(creusot, ensures(result.deep_model() == grade_compose_m(a.deep_model(), b.deep_model())))]
 #[must_use]
 pub fn grade_compose(a: &Grade, b: &Grade) -> Grade {
@@ -1209,6 +1220,98 @@ mod grade_le_tests {
             "floor 3 must NOT be met by loss 6"
         );
         assert!(grade_le(&loose, &residue), "floor 10 must be met by loss 6");
+    }
+}
+
+#[cfg(test)]
+mod dadd_saturation_tests {
+    use super::*;
+
+    const MAX: i64 = i64::MAX;
+
+    /// In range, finite addition is exact.
+    #[test]
+    fn exact_in_range() {
+        assert!(dadd(&Delta::Q(2), &Delta::Q(3)) == Delta::Q(5));
+        assert!(dadd(&Delta::Q(MAX - 1), &Delta::Q(1)) == Delta::Q(MAX));
+    }
+
+    /// Out of range, the sum is `Inf`: never a wrapped (negative) loss.
+    #[test]
+    fn saturates_to_inf() {
+        assert!(dadd(&Delta::Q(MAX), &Delta::Q(1)) == Delta::Inf);
+        assert!(dadd(&Delta::Q(MAX), &Delta::Q(MAX)) == Delta::Inf);
+        assert!(dadd(&Delta::Q(1), &Delta::Q(MAX)) == Delta::Inf);
+    }
+
+    /// `Top` still absorbs a saturated sum, and `Inf` still absorbs finite losses.
+    #[test]
+    fn absorption_survives_saturation() {
+        let sat = dadd(&Delta::Q(MAX), &Delta::Q(1));
+        assert!(dadd(&sat, &Delta::Top) == Delta::Top);
+        assert!(dadd(&sat, &Delta::Q(7)) == Delta::Inf);
+    }
+
+    /// L1 on non-negative losses, across the saturation boundary, both groupings.
+    #[test]
+    fn associative_across_the_boundary() {
+        let vals = [0, 1, 2, MAX / 2, MAX / 2 + 1, MAX - 1, MAX];
+        for &x in &vals {
+            for &y in &vals {
+                for &z in &vals {
+                    let (a, b, c) = (Delta::Q(x), Delta::Q(y), Delta::Q(z));
+                    assert!(
+                        dadd(&dadd(&a, &b), &c) == dadd(&a, &dadd(&b, &c)),
+                        "({x} + {y}) + {z}"
+                    );
+                    assert!(dadd(&a, &b) == dadd(&b, &a), "{x} + {y}");
+                }
+            }
+        }
+    }
+
+    /// L4 on non-negative losses: more loss in, at least as much loss out.
+    #[test]
+    fn monotone_across_the_boundary() {
+        let vals = [1, 2, MAX / 2, MAX / 2 + 1, MAX - 1, MAX];
+        for &x in &vals {
+            for &y in &vals {
+                for &z in &vals {
+                    let (a, b, c) = (
+                        Fate::Atten(Delta::Q(x)),
+                        Fate::Atten(Delta::Q(y)),
+                        Fate::Atten(Delta::Q(z)),
+                    );
+                    if fate_le(&a, &b) {
+                        assert!(fate_le(&fate_compose(&a, &c), &fate_compose(&b, &c)));
+                        assert!(fate_le(&fate_compose(&c, &a), &fate_compose(&c, &b)));
+                    }
+                }
+            }
+        }
+    }
+
+    /// The audit's wrong accept: a saturated loss fails every finite floor and
+    /// meets the floors `Atten(Inf)` and `Atten(Top)`, exactly as the true sum does.
+    #[test]
+    fn saturated_loss_against_floors() {
+        let g = fate_compose(&Fate::Atten(Delta::Q(MAX)), &Fate::Atten(Delta::Q(1)));
+        assert!(!fate_le(&Fate::Atten(Delta::Q(5)), &g));
+        assert!(!fate_le(&Fate::Atten(Delta::Q(MAX)), &g));
+        assert!(fate_le(&Fate::Atten(Delta::Inf), &g));
+        assert!(fate_le(&Fate::Atten(Delta::Top), &g));
+    }
+
+    /// The JSON integer bound: `i64::MAX` parses, one above is a parse fault.
+    #[test]
+    fn integer_literal_bound() {
+        assert!(matches!(
+            parse_json("9223372036854775807"),
+            Ok(Json::Num(MAX))
+        ));
+        assert!(parse_json("9223372036854775808").is_err());
+        assert!(parse_json("-9223372036854775808").is_ok());
+        assert!(parse_json("-9223372036854775809").is_err());
     }
 }
 

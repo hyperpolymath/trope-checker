@@ -78,6 +78,38 @@ DecEq Delta where
   decEq Unknown Total  = No (\Refl impossible)
   decEq Unknown Unknown = Yes Refl
 
+-- ── Runtime cost of the Nat comparison ──────────────────────────────────────
+-- `Data.Nat.lte` recurses once per unit, and the Idris2 backends do not replace
+-- it: comparing two finite losses near the IR integer bound (2^63-1, calculus
+-- "Machine carrier") would take about 2^63 steps, so the reference checker never
+-- answered. `compareNat` IS run as one machine-integer comparison. `lteFast` is
+-- `lte` written through `compareNat`, `lteFastOk` proves the two equal on every
+-- input, and the `%transform` rule makes compiled code call `lteFast` wherever it
+-- says `lte`. Idris2 does not check a `%transform` rule: `lteFastOk`, with the
+-- same left and right sides, is its justification. The rule changes compiled
+-- code only. Every proof below is still about `lte` as `Data.Nat` defines it.
+
+||| "Not greater than", on the result of a comparison.
+public export
+notGT : Ordering -> Bool
+notGT GT = False
+notGT _  = True
+
+||| `lte`, computed by one integer comparison at run time.
+public export
+lteFast : Nat -> Nat -> Bool
+lteFast a b = notGT (compareNat a b)
+
+||| `lteFast` is `lte`: the justification for the `%transform` rule below.
+export
+lteFastOk : (a, b : Nat) -> lte a b = lteFast a b
+lteFastOk Z     Z     = Refl
+lteFastOk Z     (S k) = Refl
+lteFastOk (S j) Z     = Refl
+lteFastOk (S j) (S k) = lteFastOk j k
+
+%transform "lte-compareNat" lte a b = lteFast a b
+
 ||| Fidelity RETENTION order as a decidable Boolean: `dLte x y` is true iff y
 ||| retains at least as much fidelity as x. Retention DECREASES as loss grows:
 ||| Q 0 (top) ⊐ Q 1 ⊐ ... ⊐ Total ⊐ Unknown (bottom).

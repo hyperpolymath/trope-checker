@@ -28,6 +28,10 @@ path = "src/main.rs"
 
 [profile.release]
 opt-level = 3
+# Defence in depth only. Loss addition cannot overflow: `dadd` saturates with
+# `checked_add` (lib.rs). This makes any FUTURE unchecked arithmetic fail loudly
+# (panic) in release builds instead of wrapping silently into a wrong verdict.
+overflow-checks = true
 
 # `cfg(creusot)` is set only by creusot-rustc (verification/creusot). Declaring it
 # here keeps plain builds free of the unexpected-cfg warning.

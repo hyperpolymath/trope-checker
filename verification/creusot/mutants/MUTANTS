@@ -6,6 +6,8 @@ m01_drop_swallows_lie	fate_compose	(Falsified, _) | (Dropped | Atten(_) | Predic
 m02_delta_order_flipped	fate_le	(Atten(a), Atten(b)) => dkey(a) >= dkey(b),	(Atten(a), Atten(b)) => dkey(a) <= dkey(b),
 m03_misbound_not_absorbing	bond_compose	        return Bond::Misbound;	        return Bond::Intact;
 m04_quality_floor_inverted	violations	        if !fate_le(d, &g.q) {	        if fate_le(d, &g.q) {
-m05_dadd_drops_rhs	dadd	(Delta::Q(x), Delta::Q(y)) => Delta::Q(x + y),	(Delta::Q(x), Delta::Q(_)) => Delta::Q(*x),
+m05_dadd_drops_rhs	dadd	(Delta::Q(x), Delta::Q(y)) => match x.checked_add(*y) {	(Delta::Q(x), Delta::Q(_)) => match x.checked_add(0) {
 m06_merge_compose_max	merge_compose	    if merge_rank(a) <= merge_rank(b) {	    if merge_rank(a) >= merge_rank(b) {
 m07_a2_reverted	fate_le	(Predicated | Dropped, Atten(_)) | (Dropped, Predicated) => true,	(Predicated | Dropped, Atten(_)) => true,
+m08_dadd_wraps_on_overflow	dadd	            None => Delta::Inf,	            None => Delta::Q(x.wrapping_add(*y)),
+m09_dadd_saturates_to_top	dadd	            None => Delta::Inf,	            None => Delta::Top,

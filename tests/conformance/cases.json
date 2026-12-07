@@ -97,6 +97,37 @@
       "witness": "e_alpha",
       "witness_coordinate": "fate.quality",
       "note": "permutation twin of witness-permutation-a with the edges array reordered: JSON document order MUST NOT affect witness selection (calculus §6.2)"
+    },
+    {
+      "ir": "overflow-max-plus-one.ir.json",
+      "expect": "p-insufficient",
+      "witness": "e_att1",
+      "witness_coordinate": "fate.quality",
+      "note": "losses 2^63-1 then 1 against floor 5: the sum leaves the i64 range and must not wrap. Audit Dec 2026: the Rust release build wrapped to a negative loss and returned p-sufficient"
+    },
+    {
+      "ir": "overflow-max-plus-max.ir.json",
+      "expect": "p-insufficient",
+      "witness": "e_att1",
+      "witness_coordinate": "fate.quality",
+      "note": "losses 2^63-1 twice against floor 5: same overflow, larger sum (wrapped to -2 before the fix)"
+    },
+    {
+      "ir": "overflow-floor-at-max.ir.json",
+      "expect": "p-insufficient",
+      "witness": "e_att2",
+      "witness_coordinate": "fate.quality",
+      "note": "losses 2^63-1 then 1 against floor 2^63-1: the first edge alone meets the floor, so the out-of-range SUM is what fails it; the witness is the second edge"
+    },
+    {
+      "ir": "overflow-floor-inf.ir.json",
+      "expect": "p-sufficient",
+      "note": "losses 2^63-1 then 1 against floor inf: the exact sum is finite and meets inf. The Rust core saturates to inf, not top, so it agrees (calculus, Machine carrier)"
+    },
+    {
+      "ir": "no-overflow-at-max.ir.json",
+      "expect": "p-sufficient",
+      "note": "losses 2^63-2 then 1 against floor 2^63-1: the sum is exactly 2^63-1, in range, and addition is exact up to the bound"
     }
   ]
 }

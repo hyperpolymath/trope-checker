@@ -742,6 +742,62 @@ change the named witness.
 | *Honest trust boundary* | Front-end grade annotations are *claims*. The checker validates the *composition* of claims; it cannot validate that a source operation truly *is* a given effect (O2) or that a claimed-faithful value is true (O5).
 |===
 
+=== Machine carrier and the integer bound
+
+The fidelity carrier of §3 is stem:[\mathbb{N}\cup\{\infty,\top\}]: finite
+losses are unbounded naturals. An implementation that holds a finite loss in a
+fixed-width integer cannot represent every sum. This section fixes what such an
+implementation MUST do, so that it returns the verdict the carrier defines.
+
+*Integer bound.* Every integer literal in a Trope IR document MUST lie in the
+signed 64-bit range, stem:[-2^{63} \le n \le 2^{63}-1]. A document with an
+integer outside that range is a validation fault and MUST NOT receive a verdict.
+Both cores reject it when parsing: the Rust core cannot hold the value, and the
+Idris2 reference, whose integers are unbounded, enforces the same bound. A finite
+loss or floor therefore lies in stem:[[0, M]] with stem:[M = 2^{63}-1]. The
+schema records the bound as `maximum`. A validator that reads numbers as IEEE
+doubles cannot separate stem:[2^{63}] from stem:[M], so the checkers, not the
+schema, are the authority at that one boundary (`tests/conformance/range-invalid/`).
+
+*Saturation.* A fixed-width implementation MUST NOT let a loss sum wrap. When a
+finite sum exceeds stem:[M], the result is stem:[\infty] (`Total`). It is not
+stem:[\top], and it is not an error. Write stem:[\sigma] for the map on the
+carrier that sends every finite loss above stem:[M] to stem:[\infty] and fixes
+everything else. On non-negative losses:
+
+* stem:[\sigma(a + b) = \sigma(a) \oplus \sigma(b)], where stem:[\oplus] is
+  saturating addition, and stem:[\sigma] commutes with meet. A grade computed
+  with saturating addition is therefore stem:[\sigma] of the grade the carrier
+  defines.
+* stem:[\sigma] is monotone, and for every floor stem:[t] an implementation can
+  hold (finite stem:[t \le M], stem:[\infty], or stem:[\top]), the exact loss
+  meets stem:[t] exactly when the saturated loss does.
+
+So saturating to stem:[\infty] changes no verdict and no witness. It loses only
+the magnitude of a loss that no representable finite floor could have accepted.
+
+*Why stem:[\infty] and not stem:[\top].* Both are sound: each is at least the
+true loss, so neither can turn an insufficient document into a sufficient one.
+Only stem:[\infty] is exact. The true sum of two finite losses is finite, so it
+meets the floor `Attenuated(∞)`; `Attenuated(⊤)` does not (§3, the fate chain).
+Saturating to stem:[\top] would make a fixed-width core reject a document the
+carrier accepts, and the two cores would disagree. It would also misdescribe the
+loss. Each operand is quantified, so the sum is quantified loss, and
+stem:[\infty] is the bound of the quantified losses. stem:[\top] is admitted
+ignorance of the amount (§3.5), which an attenuation chain with stated finite
+losses never has. The stem:[\top] of §7 arises from recursion without a
+finite signature, not from arithmetic.
+
+*Status of the claims.* The Rust core proves the per-operation statements with
+Creusot (`src/rust/src/creusot_spec.rs`, lemmas `sat_hom`, `sat_mono`,
+`sat_floor`, `sat_fate_hom`, `sat_fate_meet`, `sat_grade_hom`, `sat_grade_meet`,
+`sat_verdict`; the rejected stem:[\top] variant is planted control `c10`). The
+lifting from one operation to the fold over a whole producer graph is the
+induction this section states. It is not mechanised: the Rust accumulation
+(`acc`) is outside the Creusot scope. The conformance cases `overflow-*` and
+`no-overflow-at-max` test it on both cores. The receipt for the Creusot run is
+recorded in `docs/status/PROOF-STATUS.adoc`.
+
 === Verified kernel, executable reference, fast core, conformance suite
 
 Per the estate's proof-kernel ruling of 2026-10-12 (ADR 0005), the roles are:

@@ -158,6 +158,42 @@ but not proved (assumed under CR-A1). One recorded divergence: on deceptive
 inputs the Rust order is not the Agda/Idris2 order (next paragraph). See
 `verification/creusot/README.adoc`.
 
+*Rust loss addition (overflow fix, 7 Dec 2026): CHANGED since that receipt.
+Creusot: local run only, no CI receipt. Verus: NOT RUN.* Until this change
+`dadd` computed `x + y` on `i64` under a no-overflow precondition (owner
+ruling 1). The precondition was proved for `dadd` alone and never discharged at
+`acc`, which is outside the Creusot build. Release builds have overflow checks
+off, so a sum above `i64::MAX` wrapped to a negative loss and the checker
+returned `p-sufficient` where the answer is `p-insufficient` (losses 2^63-1 and
+1 against floor 5). The run-44525604501 claim was true of what it covered and
+did not cover this. `dadd` now saturates to `Inf` with `checked_add`, and the
+precondition is removed from `dadd`, `fate_compose` and `grade_compose`. The
+model gained exact addition (`dadd_x`), the saturation map (`dsat`) and lemmas
+that the map is a homomorphism for composition and meet, is monotone, and
+preserves the comparison with every floor the machine holds (`sat_*`). L1 now
+requires non-negative losses. Two controls (`c09`, `c10`) and two mutants
+(`m08`, `m09`) were added, and control `c02` was replaced.
+`verification/creusot/run.sh` was run by hand on the changed tree on 7 Dec 2026
+with the pinned toolchain: 76 `SCOPE` files proved, 11 controls and 9 mutants
+refused, all 20 witnesses as required. That is not a CI receipt. Not proved:
+that the fold in `acc` computes the saturation of the exact grade for a whole
+document. The lemmas are per operation; the lifting is the induction stated in
+`spec/calculus.adoc` ("Machine carrier and the integer bound") and is tested by
+the conformance cases `overflow-*` and `no-overflow-at-max` on both cores.
+Verus has no harness in this repository, so no Verus check was run on this
+change or on the code before it (PROOF-POLICY §1.2 asks for both verifiers).
+
+*Idris2 reference, Nat comparison at run time (7 Dec 2026): one unchecked
+rewrite rule, backed by a checked lemma.* `Data.Nat.lte` recurses once per unit,
+so the reference did not answer when a floor and a loss were both near the IR
+integer bound. `Trope/Fidelity.idr` now carries `lteFast` (one `compareNat`,
+which the backend runs on machine integers), the total proof
+`lteFastOk : lte a b = lteFast a b`, and `%transform "lte-compareNat"`, which
+makes compiled code call `lteFast` for `lte`. Idris2 does not check a
+`%transform` rule against its justification. The reliance is: the rule's two
+sides are the two sides of `lteFastOk`. No proof in the core changed, and the
+core typechecks under Idris 2 0.8.0 (local run, 7 Dec 2026).
+
 *Rust order on deceptive values (divergence): RECORDED, owner ruling 13a
 (19 Nov 2026).* Agda (`TB/Order.agda`) and Idris2 (`Trope/Coords.idr`) put each
 deceptive value at the bottom of its order: `fateLte Falsified _`, `bondLte

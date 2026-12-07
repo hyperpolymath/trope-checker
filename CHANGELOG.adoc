@@ -8,6 +8,52 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
 
 === [Unreleased]
 
+==== Fixed
+
+* *Rust core accepted documents it should reject: loss addition wrapped
+(2026-12-07).*
++
+`dadd` added two `i64` losses with `x + y`. Release builds have overflow checks
+off, so a sum above `i64::MAX` wrapped to a negative loss, the order ranked it as
+very high retention, and `tropecheck-rs` printed `p-sufficient`. Losses 2^63-1
+and 1 against floor 5 were accepted; the Idris2 reference rejected them. `dadd`
+now uses `checked_add` and returns `Inf` when the sum leaves the range. `Inf`,
+not `Top`: both are sound, and only `Inf` gives the verdict exact addition gives
+(`spec/calculus.adoc`, new section "Machine carrier and the integer bound").
+The release profile also sets `overflow-checks = true`, as a backstop only.
++
+The Creusot contract had a no-overflow precondition that was never discharged at
+`acc`. It is removed. The model now states exact addition and the saturation map
+and proves the map is a homomorphism that preserves every comparison with a
+representable floor. L1 is restated under non-negative losses. Controls: `c02`
+replaced, `c09` and `c10` added. Mutants: `m05` re-anchored, `m08` and `m09`
+added. Creusot was run by hand on this tree (76 files proved, 11 controls and 9
+mutants refused); there is no CI receipt yet. Verus was not run: the repository
+has no Verus harness.
+
+* *The two cores disagreed on integers above the i64 range (2026-12-07).*
++
+The Rust core rejected them when parsing; the Idris2 reference accepted them.
+The bound is now normative: every IR integer lies in the signed 64-bit range,
+and both cores return a validation fault outside it. The schema gains
+`maximum`. New negative class `tests/conformance/range-invalid/` holds the
+boundary case 2^63, which a JSON Schema validator working in doubles cannot
+reject.
+
+* *The Idris2 reference did not answer on large losses (2026-12-07).*
++
+`Data.Nat.lte` recurses once per unit, so comparing a floor and a loss that are
+both near 2^63 took about 2^63 steps. `Trope/Fidelity.idr` adds `lteFast`, the
+proof `lteFastOk` that it equals `lte`, and a `%transform` rule that makes
+compiled code use it. No proof changed. Idris2 does not check the rule against
+the lemma; that reliance is recorded in `docs/status/PROOF-STATUS.adoc`.
+
+* *Conformance (2026-12-07).* Five new cases (`overflow-max-plus-one`,
+`overflow-max-plus-max`, `overflow-floor-at-max`, `overflow-floor-inf`,
+`no-overflow-at-max`), one new schema-invalid fixture and two range-invalid
+fixtures. Both binaries pass all 40 checks with the same verdicts and witnesses.
+The unfixed Rust build fails three of the five new cases.
+
 ==== Added
 
 * *Aspect scan reads Rust; Rocq audit refuses any Admitted (2026-12-07).*
