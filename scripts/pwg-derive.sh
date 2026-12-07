@@ -51,10 +51,18 @@ DERIVE='
   # A section 5 token that means the kernel accepted it.
   def accepted: . == "PROVEN" or . == "PROVEN-WITH-AXIOMS";
 
-  # A receipt is usable when it is the current one and names a full 40-char commit
-  # (8.2 PWG-1: "the source repository and its full 40-character commit").
+  # A receipt is usable when it is the current one, RECORDS A PASS, and names a
+  # full 40-char commit (8.2 PWG-1: "the source repository and its full
+  # 40-character commit").
+  #
+  # The result check is load-bearing, not decorative. Measured 2026-11-16 against
+  # main 0dceab6: flipping the Agda receipt of this ledger to "result": "fail" while
+  # leaving "state": "current" left the census byte-identical -- 17 PWG-3 grades
+  # published on a receipt that records the checker REJECTING the development --
+  # and scripts/pwg-check.sh exited 0. A grade may not outlive the run that
+  # earned it; a regressed run is 8.2 evidence of the opposite.
   def usable_receipt($rs): $rs
-    | map(select(.state == "current" and (.commit | test("^[0-9a-f]{40}$"))))
+    | map(select(.state == "current" and .result == "pass" and (.commit | test("\\A[0-9a-f]{40}\\z"))))
     | length > 0;
 
   # 8.2 PWG-3 additionally requires the receipt to record the checker version,
@@ -62,7 +70,8 @@ DERIVE='
   def pwg3_receipt($rs): $rs
     | map(select(
         .state == "current"
-        and (.commit | test("^[0-9a-f]{40}$"))
+        and .result == "pass"
+        and (.commit | test("\\A[0-9a-f]{40}\\z"))
         and (.checker_version // "" | length > 0)
         and (.stdlib_pin // "" | length > 0)
         and (.import_cone // "" | length > 0)

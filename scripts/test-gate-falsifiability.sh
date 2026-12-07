@@ -225,6 +225,36 @@ pwg_canaries() {
   pwg_case reject "flipping a Lean leg to RECONCILED changes the grade and is rejected" \
     '(.theorems[] | select(.id == "L1") | .legs.lean.state) |= "RECONCILED"' \
     "not the derived one"
+  # R11. A grade may not outlive the run that earned it. Measured against main
+  # 0dceab6 these two PASSED the gate: the derivation read .state but never
+  # .result, so a receipt recording the checker REJECTING the development still
+  # carried 17 PWG-3 grades, and an unrecognised result was not a pass but was
+  # not an error either. Both canaries FAIL against the pre-fix scripts.
+  # "fail" is a LEGITIMATE recorded value, so rule 3 admits it; the rejection
+  # must come from the grades themselves collapsing. Measured 2026-11-16: with
+  # the Agda receipt at result=fail the census goes PWG-3 17 -> 0 and ungraded
+  # 7 -> 24, so the published table is no longer the derived one. Against the
+  # pre-fix scripts the census was byte-identical and this canary did not fire.
+  pwg_case reject "a receipt that records result=fail cannot support a grade" \
+    '.receipts["agda-c0eb4f1"].result = "fail"' \
+    "not the derived one"
+  pwg_case reject "a receipt result outside the closed vocabulary is rejected" \
+    '.receipts["agda-c0eb4f1"].result = "probably-fine"' \
+    "result must be pass|fail"
+  # `$` in a regex can match before a final newline. Require the vocabulary
+  # diagnostic so rejection for derived-table drift cannot mask this defect.
+  pwg_case reject "a receipt result with a trailing newline is rejected" \
+    '.receipts["agda-c0eb4f1"].result = "pass\n"' \
+    "result must be pass[|]fail"
+  # The same defect in the seven sibling anchors: jq's $ accepts a final
+  # newline, so a 40-hex commit + "\n" and a token + "\n" were admitted. The
+  # anchors are now \\A...\\z. Both canaries FAIL against the pre-fix scripts.
+  pwg_case reject "a receipt commit with a trailing newline is rejected" \
+    '.receipts["agda-c0eb4f1"].commit += "\n"' \
+    "not a full 40-char sha"
+  pwg_case reject "a section 5 token with a trailing newline is rejected" \
+    '.theorems[0].legs.agda.token += "\n"' \
+    "section 5 closed vocabulary"
 }
 
 # --- META (R10 applied to R10): the suite must detect breakage in ITS OWN fixtures.
@@ -258,7 +288,7 @@ meta_canary
 echo
 # A canary group that silently stops running used to report "10/10" and exit 0.
 # The count is part of the claim.
-EXPECTED_CASES=19
+EXPECTED_CASES=24
 if [ "$((PASS+FAIL))" -ne "$EXPECTED_CASES" ]; then
   echo "gate falsifiability canaries: $((PASS+FAIL)) cases ran, $EXPECTED_CASES expected — a canary group did not run"
   exit 1
