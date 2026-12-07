@@ -133,7 +133,8 @@ STRIP_FAILED=""
 STRIP_FAIL_LOG="${TMPDIR:-/tmp}/aspect-strip-failed.$$"
 DANGEROUS_PROOF=$(
   while IFS= read -r f; do
-    if ! stripped=$(awk -f tests/lib/strip-proof-comments.awk "$f"); then
+    case "$f" in *.rs|*.zig) mode=rust ;; *) mode= ;; esac
+    if ! stripped=$(awk -v lang="$mode" -f tests/lib/strip-proof-comments.awk "$f"); then
       printf '%s\n' "$f" >> "$STRIP_FAIL_LOG"
       continue
     fi
@@ -142,7 +143,8 @@ DANGEROUS_PROOF=$(
       | sed "s|^|$f:|" || true
   done < <(find src verification -type f \
                \( -name '*.v' -o -name '*.lean' -o -name '*.agda' \
-                  -o -name '*.idr' -o -name '*.thy' -o -name '*.rs' -o -name '*.zig' \) 2>/dev/null || true)
+                  -o -name '*.idr' -o -name '*.thy' -o -name '*.rs' -o -name '*.zig' \) \
+               -not -path '*/.lake/*' 2>/dev/null || true)
 )
 if [ -f "$STRIP_FAIL_LOG" ]; then
   STRIP_FAILED=$(cat "$STRIP_FAIL_LOG")
