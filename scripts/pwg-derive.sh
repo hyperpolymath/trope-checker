@@ -40,6 +40,13 @@ command -v jq >/dev/null || { echo "pwg-derive: jq is required" >&2; exit 2; }
 # ---------------------------------------------------------------------------
 # shellcheck disable=SC2016  # single quotes are REQUIRED: $a/$c/$l/$t/$R below are
 # jq variables, and the shell must not expand them.
+#
+# CONSEQUENCE, and it has bitten twice: NO APOSTROPHE MAY APPEAR ANYWHERE INSIDE
+# THIS BLOCK, comments included. One closes the string, and what follows is read
+# as shell. Write "the receipt of the leg", never "the leg's receipt". The first
+# occurrence here was a Unicode right-quote, which survived only because it is
+# not an ASCII apostrophe; "fixing" SC1112 by swapping in a plain one broke the
+# script. Reword instead.
 DERIVE='
   # A section 5 token that means the kernel accepted it.
   def accepted: . == "PROVEN" or . == "PROVEN-WITH-AXIOMS";
@@ -69,7 +76,7 @@ DERIVE='
   # PROVEN-WITH-AXIOMS and its 2.2 correspondence state is RECONCILED." And:
   # a waived leg, an unavailable leg and any BRIDGE-PENDING leg do not count.
   # Also require at least one current receipt with a full 40-character commit,
-  # resolving the leg’s receipt IDs through the supplied receipt map.
+  # resolving the receipt IDs of the leg through the supplied receipt map.
   def counts($leg; $receipts):
     ($leg.token | accepted)
     and $leg.state == "RECONCILED"
