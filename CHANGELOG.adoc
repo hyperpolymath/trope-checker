@@ -8,7 +8,103 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
 
 === [Unreleased]
 
+==== Added
+
+* *L4 in full and A2 (Fate is a chain) proved, and rechecked in Rocq and
+core Lean (2026-11-17).*
++
+The owner ruled to prove, not narrow. `+TB/Monotone.agda+` proves bond and merge
+monotonicity and the lifting to the grade composition (one argument at a time, and
+both at once as `+▷-mono+`). `+TB/OrderLaws.agda+` proves that `+fateLte+` is
+transitive, antisymmetric and total (`+fate-isTotalOrder : IsTotalOrder _≡_ _≤F_+`),
+and that `+⊑+` is a decidable preorder. No existing definition changed.
++
+The repository's first Rocq development, `+verification/proofs/rocq/RatifiedOrder.v+`
+(Coq 8.18.0, no `+Require+`), and a core-Lean file with no import,
+`+verification/proofs/lean4/ratified-order/RatifiedOrder.lean+` (Lean 4.16.0, no
+Mathlib), re-prove all of it. `+TB/Bridge.agda+` pins six restated definitions to
+the Agda on a fixed sample (exhaustive for Bond and Merge), and each leg proves the
+same six literals. A planted one-clause drift that keeps every theorem true is
+caught only by the bridge, in both legs. `+scripts/check-recheck-legs.sh+` is the
+gate. It asserts the prover version, audits every declaration for axioms, fails
+on an empty audit, and runs six planted controls. CI runs it as the new
+`+recheck-legs+` job.
++
+Ledger: `+L4-bond-merge+`, `+L4-lifting+`, `+A2-chain+` and `+retention-order+` gain
+`+PROVEN+` Agda legs. All seven L4/A2/retention rows gain `+RECONCILED+` Rocq and
+Lean legs, with receipts from CI run 44006871652 on `+d5234b1+`. The census moves
+from 28 obligations (`+PWG-3+` 18, ungraded 10) to 28 (`+PWG-3+` 15, `+PWG-2ii+` 7,
+ungraded 6). The derivation does not reach `+PWG-1+`, because the receipts are not at
+the ledger's source commit. The core-Lean leg counts by owner ruling of 2026-11-17,
+which ADR 0005 records in its amendment: the 2026-11-09 ruling ("Lean is a
+generator, not a leg") covers the Mathlib development only.
+
 ==== Fixed
+
+* *The proof recipes run all four proof developments in their ADR 0005 D4
+roles (2026-11-17, upkeep).*
++
+The ADR 0005 amendment named this as upkeep: the recipes D5 touched still
+described three provers. `+build/just/proofs.just+` gains `+proof-check-rocq+`,
+`+proof-check-lean-core+` and `+proof-check-recheck-controls+`, which run
+`+scripts/check-recheck-legs.sh rocq|lean|controls+`, and `+recheck-legs+`, which
+runs all three as the CI job of that name does. A missing or wrong-version prover
+fails; it never skips. `+proof-check-all+` and `+verify-all+` now include them, so
+both also need `+coqc+` 8.18.0 and `+lean+` 4.16.0. `+proof-status+` lists the four
+developments by role, with the PWG census in place of a summary row that
+PROOF-STATUS no longer has.
++
+`+proof-check-lean4+` had failed since the core-Lean leg landed (#122), with or
+without a toolchain problem. Its orphan guard counted `+lean4/ratified-order/RatifiedOrder.lean+` as a file no lake package
+builds. That file is the core-Lean leg, which the recheck gate checks. The guard
+now exempts exactly the file the gate names, so a stray file beside it still
+fails. `+proof-check-rocq+` has the same guard for `+.v+` files. No proof, ledger
+entry or grade changed.
+
+* *Every PWG witness name now resolves, the ladder's top two rungs are
+distinct, and L4 and A2 are graded by their parts (2026-11-16).*
++
+_Witness names._ Nothing read the ledger's `+declarations+`: 13 of 91 distinct
+witness names named nothing in the sources — ASCII transliterations
+(`+|>+` for `+▷+`, `+|=+` for `+⊑+`, `+beta-+` for `+β-+`, `+-r+` for `+ʳ+`),
+kebab-case spellings of camelCase lemmas, `+gmonoid-unit+` for the pair
+`+gmonoid-unitL+`/`+gmonoid-unitR+`, and a Lean name in the wrong namespace. L2's
+only Agda witness and all three veridicality-derivation witnesses were among them,
+on rows published `+PWG-3+`. `+scripts/pwg-names.sh+` inventories the declared
+names (through the comment stripper) and `+scripts/pwg-check.sh+` rule 6 resolves
+every Agda and Lean witness against it. The 13 are corrected; no grade moved.
+Canaries 25–26 fail against the pre-rule-6 gate. Review then found that a
+citation with a tab and text appended split into an extra field the resolver
+ignored, so the real prefix resolved; each field is now JSON-escaped before
+resolution, and canary 29 (which fails against the first version) plants it.
++
+_Ladder._ With both recheck legs counting, the derivation's `+PWG-1+` test
+re-checked conjuncts counting already implied, so `+PWG-2ii+` was unreachable and
+`+PWG-1+` was granted on `+PWG-2ii+` evidence (measured: receipts recording commit
+`+ffff…+` derived `+PWG-1+`). §8.2/§8.5.2 make `+PWG-1+` a question of which commit
+the receipts describe; the branch now requires each counted witness's receipt to
+record the ledger's source commit. Latent — no obligation has two counting legs.
+Canaries 27–28 read the derived grade; 28 fails against the pre-fix derivation.
+The suite stands at *29/29*.
++
+_L4 and A2, split (owner ruling 2026-11-16)._ "L4 (monotonicity), in full" and
+"Fate is a chain (A2)" derived `+PWG-3+` from Agda legs whose own notes conceded they
+covered only part of the statement. L4 is now four obligations — `+L4-fate+` and
+`+L4-fidelity+` (`+PWG-3+`), `+L4-bond-merge+` and `+L4-lifting+` (ungraded) — and A2
+two: `+A2-directions+` (`+PWG-3+`) and `+A2-chain+` (ungraded; Lean states only
+totality and reflexivity, transitivity is proved in Idris2 off the ladder, and
+antisymmetry is cited nowhere, so its Lean leg is `+OPEN+` too). The
+census moves from 24 theory obligations (`+PWG-3+` 17, ungraded 7) to 28
+(`+PWG-3+` 18, ungraded 10). The denominator changed because the obligations
+did; no evidence changed.
++
+_INTERFACE-REPORT._ It said `+fate-tier-meet-hom-fails+` "would be false under a
+commutative model"; the carrier is commutative (`+grade-comm+`) and the theorem
+holds on it. It named `+grade-not-comm+` and `+cut-symmetric-fails+` as live (both
+replaced), stated the retired clause `+dropped ▷f falsified = dropped+` as
+definitional (the ratified clause is `+= falsified+`), and gave
+`+GradeBoundary.lean+`'s axiom bound as `+propext+`/`+Quot.sound+` only, where the
+file's own footer names three. All corrected; prose only.
 
 * *Two prose claims narrowed to what the provers actually state (2026-11-16).*
 Both were raised in review on #114 and merged unaddressed.
