@@ -234,10 +234,17 @@ pwg_canaries() {
 # reports FAILURE. Measured: this canary FAILS against the pre-fix harness.
 meta_canary() {
   local out
-  out=$( PASS=0; FAIL=0
-         pwg_case reject "meta-probe (expected to be reported as FAILING)" '.theorems[0].pwg = ' >/dev/null 2>&1
-         printf 'FAILCOUNT=%s' "$FAIL" )
-  if printf '%s' "$out" | grep -q 'FAILCOUNT=1'; then
+  # Isolation by subshell is the POINT: the meta-probe is MEANT to fail, and its
+  # failure must not reach the suite tally. Read its VERDICT LINE rather than a
+  # counter. An earlier version shadowed PASS/FAIL inside the substitution to
+  # discard them; that worked, but ShellCheck then marked every later read of
+  # those names SC2031 across the whole tally block, and silencing ten warnings
+  # on the real counters to keep one deliberate shadow is a bad trade -- it
+  # blinds the check where it would do genuine work. Nothing is assigned here
+  # that the outer shell reads, so the warnings go away by construction instead
+  # of by suppression.
+  out=$( pwg_case reject "meta-probe (expected to be reported as FAILING)" '.theorems[0].pwg = ' 2>&1 )
+  if printf '%s\n' "$out" | grep -q '^FAIL '; then
     ok "a canary whose own jq program is broken is reported as FAILURE (meta-canary)"
   else
     bad "a BROKEN canary still reported PASS — the suite cannot detect its own breakage"
