@@ -19,6 +19,11 @@ mutants were refused, and every witness behaved as required. A local run is not
 a CI receipt. Until the workflow has run on the merged change, cite this result
 as "local run, no CI receipt".
 
+The workflow cannot give that receipt at present. On 7 Dec 2026 every
+pull-request run of `creusot.yml` ended in `startup_failure` before any job
+started, on this change and on four unrelated branches. The cause was not
+investigated here. Until it is repaired, no pull request is checked by Creusot.
+
 The claim covers `SCOPE` only. Every item marked OPEN below stays OPEN, and the
 derived `Clone` and `PartialEq` files are assumed (CR-A1), not proved.
 `docs/status/PROOF-STATUS.adoc` says the same.

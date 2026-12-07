@@ -934,28 +934,16 @@ pub fn repr_f(f: FateM) -> bool {
     }
 }
 
-/// `fate_compose_m` with EXACT loss addition: the specification's `▷` on fates.
+/// The specification's `▷` on fates: `fate_compose_m` with EXACT loss addition.
+/// The two differ only where two attenuations meet, the one clause that adds.
 #[logic(open)]
 pub fn fate_compose_x(a: FateM, b: FateM) -> FateM {
     match a {
-        FateM::Falsified => FateM::Falsified,
-        FateM::Present => b,
-        FateM::Dropped => match b {
-            FateM::Falsified => FateM::Falsified,
-            _ => FateM::Dropped,
-        },
-        FateM::Predicated => match b {
-            FateM::Falsified => FateM::Falsified,
-            FateM::Dropped => FateM::Dropped,
-            _ => FateM::Predicated,
-        },
         FateM::Atten(d1) => match b {
-            FateM::Falsified => FateM::Falsified,
-            FateM::Dropped => FateM::Dropped,
-            FateM::Present => FateM::Atten(d1),
             FateM::Atten(d2) => FateM::Atten(dadd_x(d1, d2)),
-            FateM::Predicated => FateM::Predicated,
+            _ => fate_compose_m(a, b),
         },
+        _ => fate_compose_m(a, b),
     }
 }
 
