@@ -232,7 +232,8 @@ pwg_canaries() {
   #    and it starts to count, lifting that obligation to PWG-2i. The published
   #    table must stop matching.
   pwg_case reject "flipping a Lean leg to RECONCILED changes the grade and is rejected" \
-    '(.theorems[] | select(.id == "L1") | .legs.lean.state) |= "RECONCILED"' \
+    '(.theorems[] | select(.id == "L1") | .legs.lean.state) |= "RECONCILED"
+     | .receipts["lean-boundary-c0eb4f1"] |= (. + {axiom_dispositions: (.axioms | map({key: ., value: "c"}) | from_entries)})' \
     "not the derived one"
   # R11. A grade may not outlive the run that earned it. Measured against main
   # 0dceab6 these two PASSED the gate: the derivation read .state but never
@@ -282,6 +283,16 @@ pwg_canaries() {
   pwg_case reject "a witness with a tab-joined suffix does not resolve" \
     '(.theorems[] | select(.id == "L1") | .legs.agda.declarations) |= map(. + "\tjunk")' \
     "resolve to no declaration"
+
+  # 8.5.1: a disposition is c, b or debt. The derivation treats anything but c
+  # as inadmissible, so a typo would silently stop a leg counting; the gate must
+  # name it instead. Both FAIL against the gate before these checks existed.
+  pwg_case reject "an axiom disposition outside c|b|debt is rejected" \
+    '.receipts["lean-boundary-c0eb4f1"].axiom_dispositions = {"propext": "C"}' \
+    "must be c|b|debt"
+  pwg_case reject "a disposition for an axiom the receipt does not report is rejected" \
+    '.receipts["lean-boundary-c0eb4f1"].axiom_dispositions = {"funext": "c"}' \
+    "does not report as an axiom"
 }
 
 # --- the top of the ladder: PWG-2ii and PWG-1 are different rungs ----------
@@ -295,8 +306,9 @@ derive_case() {
   local want="$1" label="$2" commit="$3" d got
   d=$(scratch)
   if ! jq -cS --arg c "$commit" '
-      .receipts["rocq-canary"] = (.receipts["lean-boundary-c0eb4f1"] + {commit: $c})
-      | .receipts["lean-boundary-c0eb4f1"].commit = $c
+      (.receipts["lean-boundary-c0eb4f1"]
+         |= (. + {commit: $c, axiom_dispositions: (.axioms | map({key: ., value: "c"}) | from_entries)}))
+      | .receipts["rocq-canary"] = .receipts["lean-boundary-c0eb4f1"]
       | (.theorems[] | select(.id == "L1") | .legs) |=
           (.lean.state = "RECONCILED"
            | .rocq = {declarations: [], receipts: ["rocq-canary"], route: "re-proved", state: "RECONCILED", token: "PROVEN"})' \
@@ -313,6 +325,181 @@ ladder_canaries() {
   derive_case 1 "both legs counting, receipts on the source commit, derive PWG-1 (control)" "$src"
   derive_case 2ii "both legs counting, receipts on another commit, derive PWG-2ii, not PWG-1" \
     "$(printf '%040d' 0 | tr 0 f)"
+}
+
+# --- what a grade stands on: axioms, the invocation, the diversity tag ------
+# Each canary edits the live ledger and reads one DERIVED field of L1. Measured
+# 2026-11-17 against the pre-fix derivation: a leg reporting axioms with no
+# recorded disposition counted (PWG-1); the derived axiom list was the Agda
+# list alone; a second entrypoint with no flags, and an extra option, both kept
+# PWG-3; and any non-null value published +foundation-diverse. The five
+# non-control canaries FAIL against it.
+field_case() {
+  # $1 = expected JSON value, $2 = label, $3 = jq edit of the ledger, $4 = jq read of the L1 row
+  local want="$1" label="$2" edit="$3" read="$4" d got
+  d=$(scratch)
+  if ! jq -cS "$edit" "$ROOT/verification/pwg.json" > "$d/pwg.json" 2>/dev/null; then
+    rm -rf "$d"; bad "$label (the canary's OWN jq transform failed)"; return
+  fi
+  got=$(bash "$ROOT/scripts/pwg-derive.sh" --ledger "$d/pwg.json" --json 2>/dev/null | jq -c ".[] | select(.id == \"L1\") | $read")
+  rm -rf "$d"
+  if [ "$got" = "$want" ]; then ok "$label"; else bad "$label (derived $got, expected $want)"; fi
+}
+standing_canaries() {
+  local both disp
+  # Both recheck legs of L1 made to count, receipts on the source commit.
+  both='(.theorems[] | select(.id == "L1") | .legs) |=
+          (.lean.state = "RECONCILED"
+           | .rocq = {declarations: [], receipts: ["lean-boundary-c0eb4f1"], route: "re-proved", state: "RECONCILED", token: "PROVEN-WITH-AXIOMS"})
+        | .receipts["lean-boundary-c0eb4f1"].commit = .commit'
+  disp='.receipts["lean-boundary-c0eb4f1"] |= (. + {axiom_dispositions: (.axioms | map({key: ., value: "c"}) | from_entries)})'
+  field_case '"3"' "a leg whose receipt reports axioms with no disposition does not count" \
+    "$both" '.pwg'
+  field_case '"3"' "a leg whose receipt reports an axiom of disposition debt does not count" \
+    "$both | $disp | .receipts[\"lean-boundary-c0eb4f1\"].axiom_dispositions[\"Classical.choice\"] = \"debt\"" '.pwg'
+  field_case '["Classical.choice","Quot.sound","propext"]' "the derived axioms include those of every counting leg" \
+    "$both | $disp" '.axioms'
+  field_case '"ungraded"' "an Agda entrypoint without the canonical flags ungrades the row" \
+    '.receipts["agda-c0eb4f1"].invocation = "agda --safe --without-K --cubical-compatible All.agda ; agda Smoke.agda"' '.pwg'
+  field_case '"ungraded"' "an Agda entrypoint carrying an option outside the canonical three ungrades the row" \
+    '.receipts["agda-c0eb4f1"].invocation = "agda --safe --without-K --cubical-compatible --allow-unsolved-metas All.agda"' '.pwg'
+  field_case 'false' "a foundation-diverse field that is not a checked witness earns no tag" \
+    '(.theorems[] | select(.id == "L1")).foundation_diverse_witness = "Isabelle/HOL, planned"' '.foundation_diverse'
+  field_case 'false' "a reconciled, receipted witness checked by a DTT prover earns no tag" \
+    '(.theorems[] | select(.id == "L1")).foundation_diverse_witness = {token: "PROVEN", state: "RECONCILED", receipts: ["agda-c0eb4f1"]}' '.foundation_diverse'
+  field_case 'true' "a reconciled, receipted non-DTT witness earns the tag (control)" \
+    '.receipts["isabelle-fixture"] = (.receipts["agda-c0eb4f1"] + {checker: "isabelle"})
+     | (.theorems[] | select(.id == "L1")).foundation_diverse_witness = {token: "PROVEN", state: "RECONCILED", receipts: ["isabelle-fixture"]}' '.foundation_diverse'
+  field_case '"ungraded"' "an Agda entrypoint behind a wrapper command ungrades the row" \
+    '.receipts["agda-c0eb4f1"].invocation = "agda --safe --without-K --cubical-compatible All.agda ; env agda Smoke.agda"' '.pwg'
+  field_case '"2i"' "a reconciled Lean leg whose axioms all have disposition c lifts the grade (control for canary 7)" \
+    "(.theorems[] | select(.id == \"L1\") | .legs.lean.state) |= \"RECONCILED\" | $disp" '.pwg'
+}
+
+# --- the comment stripper every dangerous-construct gate reads through ------
+# Lean /- -/, Agda/Idris2 {- -} and Coq (* *) block comments NEST. Measured
+# 2026-11-16 against the pre-fix stripper: a forbidden word inside a nested
+# comment leaked into the scan (fail-loud), and an unterminated NESTED comment
+# exited 0 -- a truncated scan reported as complete. Both canaries FAIL against
+# the pre-fix stripper. The fixture words are assembled at runtime (see the
+# header: a literal would trip the very scanners these canaries guard).
+strip_canaries() {
+  local d out strip="$ROOT/tests/lib/strip-proof-comments.awk" w
+  w="so""rry"
+  d=$(scratch)
+  printf '/- outer /- inner -/ %s stays inside -/\ntheorem t : True := trivial\n' "$w" > "$d/nested.lean"
+  # The stripper must SUCCEED on this closed comment before its output means
+  # anything: a stripper that rejected it would also print no forbidden word.
+  if ! out=$(awk -f "$strip" "$d/nested.lean" 2>/dev/null); then
+    bad "the stripper rejects a closed NESTED Lean comment"
+  elif printf '%s\n' "$out" | grep -qw "$w"; then
+    bad "a word inside a NESTED Lean comment leaks into the scan"
+  else
+    ok "a word inside a NESTED Lean comment is stripped"
+  fi
+  printf '{- a {- b -} c\nx : Set\n' > "$d/open.agda"
+  if awk -f "$strip" "$d/open.agda" >/dev/null 2>&1; then
+    bad "an unterminated NESTED Agda comment was reported as a complete scan"
+  else
+    ok "an unterminated NESTED Agda comment fails the stripper loudly"
+  fi
+  rm -rf "$d"
+}
+
+# --- the aspect lane (`just aspect`, tests/aspect_tests.sh) --------------------
+# Measured 2026-11-17 against the pre-fix tree: the Idris2 scan read
+# src/interface/Abi/ only and dropped every hit containing "test", so a banned
+# construct in src/idris2/Checker/ passed; a tree with no Idris2 at all passed;
+# and the `aspect` recipe ran nothing and printed a pass. All three canaries
+# FAIL against the pre-fix tree. The fixture word is assembled at runtime.
+aspect_case() {
+  # $1 = scratch root already holding src/; copies the scan in and runs it.
+  mkdir -p "$1/tests/lib"
+  cp "$ROOT/tests/aspect_tests.sh" "$1/tests/"
+  cp "$ROOT/tests/lib/strip-proof-comments.awk" "$1/tests/lib/"
+  bash "$1/tests/aspect_tests.sh" >/dev/null 2>&1
+}
+aspect_canaries() {
+  local d w body
+  w="believe""_me"
+  d=$(scratch); mkdir -p "$d/src/idris2/Checker"
+  printf -- '-- SPDX-License-Identifier: MPL-2.0\nmodule Checker.Selftest\nbad : a -> b\nbad = %s\n' "$w" > "$d/src/idris2/Checker/Selftest.idr"
+  if aspect_case "$d"; then
+    bad "a banned Idris2 construct outside src/interface/Abi, in a path containing 'test', passes the aspect scan"
+  else
+    ok "a banned Idris2 construct in any Idris2 source fails the aspect scan"
+  fi
+  rm -rf "$d"
+  # Idris2 comment rules, not Coq ones. The banned word sits between two
+  # documentation lines that carry a balanced Coq-style pair; read with Coq
+  # rules, the pair hides it and the scan passes.
+  d=$(scratch); mkdir -p "$d/src/idris2/Checker"
+  printf -- '-- SPDX-License-Identifier: MPL-2.0\nmodule Checker.Hidden\n||| Operator example: (*)\nbad : a -> b\nbad = %s\n||| End operator example: *)\nok : ()\nok = ()\n' "$w" > "$d/src/idris2/Checker/Hidden.idr"
+  if aspect_case "$d"; then
+    bad "a banned Idris2 construct between documentation lines carrying a Coq-style comment pair passes the aspect scan"
+  else
+    ok "Coq-style delimiters in Idris2 documentation do not hide a banned construct"
+  fi
+  rm -rf "$d"
+  # A documentation line that only NAMES a banned construct is not a use of it.
+  d=$(scratch); mkdir -p "$d/src/idris2/Checker"
+  printf -- '-- SPDX-License-Identifier: MPL-2.0\nmodule Checker.Documented\n||| This function does not use %s.\nok : ()\nok = ()\n' "$w" > "$d/src/idris2/Checker/Documented.idr"
+  if aspect_case "$d"; then
+    ok "an Idris2 documentation line naming a banned construct does not fail the aspect scan"
+  else
+    bad "an Idris2 documentation line that only names a banned construct fails the aspect scan"
+  fi
+  rm -rf "$d"
+  # Rust and Zig: `(*n)` is a dereference, not the start of a Coq comment. The
+  # scan needs one clean Idris2 file beside the Rust file, or it fails for having
+  # read no Idris2 and the canary would pass for the wrong reason. Measured
+  # 2026-12-07: against the pre-fix stripper the first of these FAILS.
+  w2="sor""ry"
+  rust_tree() {
+    mkdir -p "$1/src/idris2/Checker" "$1/src/rust"
+    printf -- '-- SPDX-License-Identifier: MPL-2.0\nmodule Checker.Clean\nok : ()\nok = ()\n' > "$1/src/idris2/Checker/Clean.idr"
+  }
+  d=$(scratch); rust_tree "$d"
+  printf -- '// SPDX-License-Identifier: MPL-2.0\nfn f(n: &u8) -> u8 { (*n) }\n' > "$d/src/rust/lib.rs"
+  if aspect_case "$d"; then
+    ok "a Rust dereference is not read as a Coq comment and does not fail the aspect scan"
+  else
+    bad "a Rust dereference (*n) fails the aspect scan as an unterminated comment"
+  fi
+  rm -rf "$d"
+  # The mode must not hide code: a banned word after a dereference is still found.
+  d=$(scratch); rust_tree "$d"
+  printf -- '// SPDX-License-Identifier: MPL-2.0\nfn f(n: &u8) -> u8 { (*n) }\nfn g() { let _ = %s; }\n' "$w2" > "$d/src/rust/lib.rs"
+  if aspect_case "$d"; then
+    bad "a banned word in Rust code after a dereference passes the aspect scan"
+  else
+    ok "a banned word in Rust code after a dereference still fails the aspect scan"
+  fi
+  rm -rf "$d"
+  # Rust block comments nest: the banned word is inside the outer comment.
+  d=$(scratch); rust_tree "$d"
+  printf -- '// SPDX-License-Identifier: MPL-2.0\n/* outer /* inner */ %s still comment */\nfn f() {}\n' "$w2" > "$d/src/rust/lib.rs"
+  if aspect_case "$d"; then
+    ok "a banned word inside a nested Rust block comment is a comment, not code"
+  else
+    bad "a banned word inside a nested Rust block comment fails the aspect scan"
+  fi
+  rm -rf "$d"
+  d=$(scratch); mkdir -p "$d/src"
+  if aspect_case "$d"; then
+    bad "an aspect scan that read no Idris2 file reported a pass"
+  else
+    ok "an aspect scan that finds no Idris2 file fails"
+  fi
+  rm -rf "$d"
+  # The recipe body: every line after `aspect:` up to the next blank line.
+  body=$(awk '/^aspect:/{on=1; next} on && /^$/{exit} on' "$ROOT/Justfile")
+  if printf '%s\n' "$body" | grep -q 'tests/aspect_tests\.sh' \
+     && ! printf '%s\n' "$body" | grep -qi 'echo.*passed'; then
+    ok "the aspect recipe runs the scan and prints no unconditional pass"
+  else
+    bad "the aspect recipe does not run tests/aspect_tests.sh, or prints a pass it did not earn"
+  fi
 }
 
 # --- META (R10 applied to R10): the suite must detect breakage in ITS OWN fixtures.
@@ -341,12 +528,13 @@ meta_canary() {
 
 wellknown_canaries; valid_canary; live_canary
 c_weak_crypto; c_plaintext_http; c_secret
-pwg_canaries; ladder_canaries
+pwg_canaries; ladder_canaries; standing_canaries; strip_canaries
+aspect_canaries
 meta_canary
 echo
 # A canary group that silently stops running used to report "10/10" and exit 0.
 # The count is part of the claim.
-EXPECTED_CASES=29
+EXPECTED_CASES=51
 if [ "$((PASS+FAIL))" -ne "$EXPECTED_CASES" ]; then
   echo "gate falsifiability canaries: $((PASS+FAIL)) cases ran, $EXPECTED_CASES expected — a canary group did not run"
   exit 1
