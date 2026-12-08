@@ -108,9 +108,12 @@ discharge at `acc`. What changed in the proof:
 bound". In short, both are sound, and only `Inf` returns the verdict exact
 addition returns (`sat_floor`; `c10` is the counterexample for `Top`).
 
-Verus: NOT RUN. This repository has no Verus harness for the Rust core, so no
-Verus claim is made for this change or for the code before it. PROOF-POLICY §1.2
-asks for both verifiers; the gap is recorded in `docs/status/PROOF-STATUS.adoc`.
+Verus: the Creusot runs cited above did not run Verus; there was no harness
+then. A Verus gate now exists in `verification/verus/` and checks the same
+program functions and the saturation lemmas (local run 8 Dec 2026, 46 verified,
+6 controls and 11 mutants refused; CI receipt: CI-RECEIPT-PENDING). It does not
+restate the other laws proved here. The two gates are not independent witnesses
+(PROOF-POLICY §1.2): see `verification/verus/README.adoc`, "What this is not".
 
 == The divergence this proof carries (not fixed)
 

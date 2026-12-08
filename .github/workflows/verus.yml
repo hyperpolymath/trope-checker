@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: MPL-2.0
+# Copyright (c) 2026 Jonathan D.A. Jewell (hyperpolymath) <j.d.a.jewell@open.ac.uk>
+#
+# Verus proofs of the Rust fast core (src/rust), with planted controls and code
+# mutants that must be refused. See verification/verus/README.adoc.
+#
+# Honesty rules for this job (the same as creusot.yml):
+#   - It is never continue-on-error. An install failure is a RED job.
+#   - run.sh exits 3 if Verus is missing; that is also RED here.
+#   - docs/status/PROOF-STATUS.adoc cites a green run of this job as the receipt.
+# Verus and Z3 are built from source at the commits in verification/verus/PINS;
+# no prebuilt binary is downloaded. PROOF-POLICY §1.2: this job and creusot.yml
+# are not two independent witnesses.
+name: "🔴 Gate: Verus (Rust core)"
+
+on:
+  # push: main only. A PR branch is covered by the pull_request event; running on
+  # both would start two identical long jobs per push in separate concurrency groups.
+  push:
+    branches: [main]
+    paths:
+      - 'src/rust/**'
+      - 'verification/verus/**'
+      - 'build/just/trope.just'
+      - '.github/workflows/verus.yml'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verus:
+    name: "Verus: prove, refuse controls, refuse mutants"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      # Pinned like every workflow here: tag + actions.lock entry (the linter's
+      # coverage and resolution checks). v7.0.1 = 3d3c42e5aac5ba805825da76410c181273ba90b1.
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the pinned Verus and Z3 from source
+        run: bash verification/verus/install.sh
+      - name: Prove, then require every control and mutant to be refused
+        env:
+          VERUS_LOG_DIR: ${{ runner.temp }}/verus-logs
+        run: |
+          set -euo pipefail
+          bash verification/verus/run.sh

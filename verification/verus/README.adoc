@@ -1,0 +1,198 @@
+// SPDX-FileCopyrightText: © 2026 Jonathan D.A. Jewell (hyperpolymath) <j.d.a.jewell@open.ac.uk>
+// SPDX-License-Identifier: CC-BY-SA-4.0
+= Verus proofs of the Rust fast core
+
+Status: *VERIFIED on the stated scope by a local run (8 Dec 2026). CI receipt:
+CI-RECEIPT-PENDING.*
+
+`run.sh` was run by hand on 8 Dec 2026 in a cloud container, with Verus and Z3
+built from source at the commits in `PINS`. Verus verified 46 functions with 0
+errors, and that set equals `SCOPE`. All 6 controls and all 11 mutants were
+refused, each for the one function it targets, and every executable witness
+behaved as required. A local run is not a CI receipt.
+
+The claim covers `SCOPE` only. Every item marked OPEN or NOT ATTEMPTED below
+stays so. `docs/status/PROOF-STATUS.adoc` says the same.
+
+== What this is not
+
+PROOF-POLICY §1.2 asks for Creusot (with Pearlite contracts) and Verus on Rust
+code. This gate is the Verus half. *Creusot plus Verus are not two independent
+witnesses.* Both read the same Rust source. Both compare it with a model that
+one author transcribed from that source (`creusot_spec.rs` and `verus_model.rs`
+state the same functions line for line). Both end in SMT solvers, and Z3 is one
+of Creusot's. An error in the model, or in what the model is taken to mean,
+passes both. What the second verifier adds is a different translation of Rust
+into logic and a different standard-library specification, so a fault in one
+tool's translation or library specs is less likely to pass unnoticed.
+
+== What is checked, and where
+
+The contracts are attributes on the shipping code in `src/rust/src/lib.rs`,
+written as `#[cfg_attr(verus_keep_ghost, verus_spec(...))]`, one line under each
+Creusot contract. The model and the laws are in `src/rust/src/verus_model.rs`,
+compiled only under `cfg(verus_keep_ghost)`. Verus sets that cfg itself; plain
+rustc never does, so every attribute expands to nothing and runtime behaviour
+does not change.
+
+There is no extra Cargo package. `run.sh` runs `verus` directly on
+`src/rust/src/lib.rs`, the file that ships, and `vstd` comes with the Verus
+toolchain. `tropecheck-rs` keeps no dependency: `run.sh` checks that
+`src/rust/Cargo.lock` holds one package and that `cargo check --offline
+--locked` passes.
+
+[cols="2,3,1",options="header"]
+|===
+| Item | Statement | Status
+
+| `dadd`
+| Equals the saturating model `dadd_m`: a finite sum outside the `i64` range is `Inf`. No precondition. Verus also checks every machine `+` for overflow; `dadd` has none, it calls `checked_add` (VR-A1).
+| VERIFIED
+
+| `fate_compose`, `grade_compose`
+| Equal `fate_compose_m`, `grade_compose_m`. No precondition.
+| VERIFIED
+
+| `dkey`, `fate_le`, `fate_meet`, `bond_*`, `merge_*`, `epsilon`, `grade_meet`, `grade_le`
+| Each equals its model.
+| VERIFIED
+
+| `violations`
+| Returns an empty list exactly when the floor is met (`floor_le_m`).
+| VERIFIED
+
+| Derived `PartialEq::eq` on `Delta`, `Fate`, `Bond`, `Merge`
+| Returns structural equality. Verus checks the derived body against the spec in `verus_model.rs`. (Creusot assumes this, CR-A1.)
+| VERIFIED
+
+| Derived `Clone::clone` on `Delta`, `Fate`, `Bond`, `Merge`, `Grade`
+| The postcondition Verus attaches to a derived `Clone`.
+| VERIFIED
+
+| L1 associativity
+| `dadd_m`, `fate_compose_m`, `bond_compose_m`, `merge_compose_m`, `grade_compose_m`, under non-negative losses where losses occur.
+| VERIFIED
+
+| L4 monotonicity of `dadd_m`
+| `l4_dadd_mono`: on non-negative losses, `a ⊑ b` gives `a + c ⊑ b + c` and `c + a ⊑ c + b`.
+| VERIFIED
+
+| Saturation
+| `sat_id`, `sat_hom`, `sat_dadd`, `sat_mono`, `sat_sound`, `sat_floor`, `sat_fate_hom`, `sat_fate_meet`, `sat_fate_floor`, `sat_grade_hom`, `sat_grade_meet`, `sat_verdict`. `sat_floor`: a floor the machine can hold is met by the saturated loss iff it is met by the exact loss.
+| VERIFIED
+
+| L2, L3, L5, L6, L4 for fates and grades, A2, wf and honest closure, preorder laws, meet as glb, correspondence with the Agda order, `verdict_sound`
+| Proved by Creusot (`creusot_spec.rs`). Not restated in `verus_model.rs`.
+| NOT ATTEMPTED
+
+| `acc`, `check`, `topo_witness_order`, `validate_graph`
+| No contract. External to Verus (no attribute), not checked.
+| OPEN
+
+| Decoder (`dec_*`, `req`, `str_list`) and JSON parser (`Json`, `P`, `parse_json`)
+| No contract. External to Verus, not checked.
+| OPEN
+
+| `main.rs`
+| Not read by Verus.
+| OPEN
+|===
+
+`sat_verdict` is stated here without Creusot's `repr_opt` precondition. A
+`Floor` is a program value, so its finite losses are `i64`s; `floor_is_repr`
+proves that and `sat_verdict` uses it.
+
+Nothing was found that Verus could not express or check within the Creusot
+scope, so there is no UNSUPPORTED row. The functions outside that scope were
+not tried.
+
+Not proved by either verifier: that the fold in `acc` computes the saturation
+of the exact grade for a whole document. The lemmas are per operation.
+
+== Controls and mutants
+
+A green run means something only if a false claim turns it red. Three checks
+do that.
+
+* *Controls* (`controls/`, one file each). Every file states a FALSE claim about
+  the shipped code or its model and includes `src/rust/src/lib.rs` as a module.
+  Verus must refuse it. `c00`, `c01`, `c02`, `c09` and `c10` are the Creusot
+  controls of the same number. `c11` is new: "an unchecked `x + y` on `i64`
+  needs no overflow argument", which Verus refuses with an overflow error. It is
+  the live check behind "dadd never wraps".
+* *Mutants* (`mutants/MUTANTS`). Each line changes one line of `lib.rs` in a
+  scratch copy. The mutant must compile with plain rustc, and Verus must refuse
+  it. `m01` to `m09` are the Creusot mutants. `m10` replaces `checked_add` with
+  `+`. `m11` composes the wrong coordinate in `grade_compose`.
+* *Witnesses* (`witness/`, plain `cargo test`). One test per control and per
+  mutant. A control's witness is a concrete counterexample to its claim. A
+  mutant's witness passes on the shipped code and must fail on the mutated code.
+
+`run.sh` also requires the set of functions Verus reports as verified to equal
+`SCOPE`, so a contract that is deleted cannot leave a green gate.
+
+== What a refusal means
+
+`run.sh` reads Verus's JSON report (`--output-json --time-expanded`), which
+lists each function with `success` true or false. A refusal is accepted only if
+all of these hold:
+
+* exactly one function failed, and it is the control's function or the function
+  the mutant names;
+* every other function still verified (for a control, the full `SCOPE` count;
+  for a mutant, one fewer);
+* the diagnostics carry a verification error (`postcondition not satisfied`,
+  `possible arithmetic underflow/overflow`, `assertion failed` or `precondition
+  not satisfied`) and no front-end error;
+* no diagnostic mentions a resource limit. Z3 giving up is not a refusal.
+
+A compile error, a missing tool or an unreadable report is a gate failure. Z3
+answering "not proved" is still not a refutation, which is why each refusal is
+backed by a witness that runs.
+
+== ASSUMED boundaries
+
+[cols="1,3",options="header"]
+|===
+| ID | Assumption
+
+| VR-A1
+| `vstd`'s `assume_specification` entries for the std functions the scope calls: `i64::checked_add` (`None` exactly when the sum leaves the `i64` range), `Vec::new`, `Vec::push`, the `&str` to `String` conversion, and the built-in comparison and `clone` on integers and tuples. Verus does not check std against these. The "never wraps" claim for `dadd` rests on the `checked_add` entry.
+
+| VR-A2
+| Verus at the pinned commit translates Rust and the specifications into verification conditions correctly, and the pinned rustc front end agrees with the compiler that builds the release.
+
+| VR-A3
+| Z3 at the pinned commit is sound.
+|===
+
+`install.sh` builds `vstd` with the pinned Z3, so `vstd`'s own lemmas are
+checked on a fresh install (2368 verified, 0 errors, 8 Dec 2026). That does not
+cover VR-A1: an `assume_specification` is an assumption by construction.
+
+The proofs add no `assume`, no `admit`, no `external_body` and no
+`assume_external_impl`. If one is ever needed, it must get a row here first.
+
+== Pins and install
+
+`PINS` fixes Verus (weekly release tag and commit), the Rust toolchain that
+commit names, and Z3 (version and commit). `install.sh` clones both
+repositories at the pinned tags, fails if a tag does not resolve to the pinned
+commit or if Verus at that commit asks for a different Rust or Z3, then builds
+Z3, Verus and `vstd`. `run.sh` refuses to run with a `verus` or `z3` that
+reports any other commit.
+
+Both tools are built from source. No prebuilt Verus or Z3 binary is downloaded:
+the place this gate was written could not reach GitHub release assets to record
+their checksums. The cost is build time (roughly half an hour on 4 cores, most of it Z3). Z3's own build runs Python scripts from the Z3 tree; nothing in this
+repository is Python.
+
+== Running
+
+----
+bash verification/verus/install.sh   # once; needs git, rustup, cmake, a C++ compiler, python3
+just verus                           # or: bash verification/verus/run.sh
+----
+
+Exit codes: 0 green, 1 red, 3 Verus not installed (OPEN, nothing checked). In
+CI (`.github/workflows/verus.yml`) exit 3 is a failed job.

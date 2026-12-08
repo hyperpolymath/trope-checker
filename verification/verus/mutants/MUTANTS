@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MPL-2.0
+# Code mutants. Format: id <TAB> function <TAB> exact original text <TAB> replacement.
+# run.sh copies src/rust/src to a scratch tree, applies ONE mutant (it fails if the
+# original text is not found exactly once), and requires Verus to refuse exactly
+# the named function. Ids m01..m09 are the same nine mutants as
+# verification/creusot/mutants/MUTANTS; m10 and m11 exist only here.
+m01_drop_swallows_lie	fate_compose	(Falsified, _) | (Dropped | Atten(_) | Predicated, Falsified) => Falsified,	(Falsified, _) | (Atten(_) | Predicated, Falsified) => Falsified,
+m02_delta_order_flipped	fate_le	(Atten(a), Atten(b)) => dkey(a) >= dkey(b),	(Atten(a), Atten(b)) => dkey(a) <= dkey(b),
+m03_misbound_not_absorbing	bond_compose	        return Bond::Misbound;	        return Bond::Intact;
+m04_quality_floor_inverted	violations	        if !fate_le(d, &g.q) {	        if fate_le(d, &g.q) {
+m05_dadd_drops_rhs	dadd	(Delta::Q(x), Delta::Q(y)) => match x.checked_add(*y) {	(Delta::Q(x), Delta::Q(_)) => match x.checked_add(0) {
+m06_merge_compose_max	merge_compose	    if merge_rank(a) <= merge_rank(b) {	    if merge_rank(a) >= merge_rank(b) {
+m07_a2_reverted	fate_le	(Predicated | Dropped, Atten(_)) | (Dropped, Predicated) => true,	(Predicated | Dropped, Atten(_)) => true,
+m08_dadd_wraps_on_overflow	dadd	            None => Delta::Inf,	            None => Delta::Q(x.wrapping_add(*y)),
+m09_dadd_saturates_to_top	dadd	            None => Delta::Inf,	            None => Delta::Top,
+m10_dadd_unchecked_add	dadd	(Delta::Q(x), Delta::Q(y)) => match x.checked_add(*y) {	(Delta::Q(x), Delta::Q(y)) => match Some(*x + *y) {
+m11_grade_compose_wrong_coordinate	grade_compose	        q: fate_compose(&a.q, &b.q),	        q: fate_compose(&a.b, &b.q),

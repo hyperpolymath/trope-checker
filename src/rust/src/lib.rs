@@ -35,6 +35,19 @@ pub mod creusot_spec;
 #[cfg(creusot)]
 use creusot_spec::*;
 
+// ──────────────────────────── Verus (verification only) ────────────────────────────
+// Same arrangement for Verus. `cfg(verus_keep_ghost)` is set only by Verus itself
+// (verification/verus/run.sh runs `verus` on this file; there is no extra crate
+// and no Cargo dependency: `vstd` ships inside the Verus toolchain). Under plain
+// rustc every `cfg_attr(verus_keep_ghost, ..)` below expands to nothing. The
+// Verus model and laws live in `verus_model.rs`.
+#[cfg(verus_keep_ghost)]
+use vstd::prelude::*;
+#[cfg(verus_keep_ghost)]
+pub mod verus_model;
+#[cfg(verus_keep_ghost)]
+use verus_model::*;
+
 // ──────────────────────────── JSON (minimal, std-only) ────────────────────────────
 #[derive(Clone, Debug)]
 #[cfg(not(creusot))] // OPEN, outside the Creusot proof scope (verification/creusot/SCOPE)
@@ -285,6 +298,7 @@ impl Json {
 // ──────────────────────────── grade algebra (mirror) ────────────────────────────
 #[derive(Clone, PartialEq)]
 #[cfg_attr(creusot, derive(DeepModel), DeepModelTy = "DeltaM")]
+#[cfg_attr(verus_keep_ghost, verus_verify)]
 pub enum Delta {
     Q(i64),
     Inf,
@@ -292,6 +306,7 @@ pub enum Delta {
 }
 #[derive(Clone, PartialEq)]
 #[cfg_attr(creusot, derive(DeepModel), DeepModelTy = "FateM")]
+#[cfg_attr(verus_keep_ghost, verus_verify)]
 pub enum Fate {
     Present,
     Atten(Delta),
@@ -301,6 +316,7 @@ pub enum Fate {
 }
 #[derive(Clone, PartialEq)]
 #[cfg_attr(creusot, derive(DeepModel), DeepModelTy = "Bond")]
+#[cfg_attr(verus_keep_ghost, verus_verify)]
 pub enum Bond {
     Intact,
     Withheld,
@@ -309,6 +325,7 @@ pub enum Bond {
 }
 #[derive(Clone, PartialEq)]
 #[cfg_attr(creusot, derive(DeepModel), DeepModelTy = "Merge")]
+#[cfg_attr(verus_keep_ghost, verus_verify)]
 pub enum Merge {
     Single,
     Fused,
@@ -317,6 +334,7 @@ pub enum Merge {
 
 // loss magnitude key: bigger = more loss = less retention
 #[cfg_attr(creusot, ensures(result.0@ == dtag(d.deep_model()) && result.1@ == dval(d.deep_model())))]
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures r.0 as int == dtag(delta_m(*d)) && r.1 as int == dval(delta_m(*d))))]
 #[must_use]
 pub fn dkey(d: &Delta) -> (u8, i64) {
     match d {
@@ -336,6 +354,7 @@ pub fn dkey(d: &Delta) -> (u8, i64) {
 /// (`spec/calculus.adoc`, "Machine carrier"). There is no overflow precondition
 /// and no panic.
 #[cfg_attr(creusot, ensures(result.deep_model() == dadd_m(a.deep_model(), b.deep_model())))]
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures delta_m(r) == dadd_m(delta_m(*a), delta_m(*b))))]
 #[must_use]
 pub fn dadd(a: &Delta, b: &Delta) -> Delta {
     match (a, b) {
@@ -355,6 +374,7 @@ pub fn dadd(a: &Delta, b: &Delta) -> Delta {
 /// Honest fates ascend from `Dropped` through `Predicated` and attenuation to
 /// `Present`; smaller attenuation retains more. `Falsified` compares only with itself.
 #[cfg_attr(creusot, ensures(result == fate_le_m(lo.deep_model(), hi.deep_model())))]
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures r == fate_le_m(fate_m(*lo), fate_m(*hi))))]
 #[must_use]
 pub fn fate_le(lo: &Fate, hi: &Fate) -> bool {
     use Fate::{Atten, Dropped, Falsified, Predicated, Present};
@@ -385,6 +405,7 @@ pub fn fate_le(lo: &Fate, hi: &Fate) -> bool {
 /// whose sum leaves the `i64` range saturate to `Inf` (see [`dadd`]); this
 /// function has no overflow precondition and cannot panic.
 #[cfg_attr(creusot, ensures(result.deep_model() == fate_compose_m(a.deep_model(), b.deep_model())))]
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures fate_m(r) == fate_compose_m(fate_m(*a), fate_m(*b))))]
 #[must_use]
 pub fn fate_compose(a: &Fate, b: &Fate) -> Fate {
     use Fate::{Atten, Dropped, Falsified, Predicated, Present};
@@ -399,6 +420,7 @@ pub fn fate_compose(a: &Fate, b: &Fate) -> Fate {
     }
 }
 #[cfg_attr(creusot, ensures(result.deep_model() == fate_meet_m(a.deep_model(), b.deep_model())))]
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures fate_m(r) == fate_meet_m(fate_m(*a), fate_m(*b))))]
 #[must_use]
 pub fn fate_meet(a: &Fate, b: &Fate) -> Fate {
     if fate_le(a, b) {
@@ -410,6 +432,7 @@ pub fn fate_meet(a: &Fate, b: &Fate) -> Fate {
     }
 }
 #[cfg_attr(creusot, ensures(result@ == brank(b.deep_model())))]
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures r as int == brank(*b)))]
 #[must_use]
 pub fn bond_rank(b: &Bond) -> i8 {
     match b {
@@ -420,6 +443,7 @@ pub fn bond_rank(b: &Bond) -> i8 {
     }
 }
 #[cfg_attr(creusot, ensures(result == bond_le_m(lo.deep_model(), hi.deep_model())))]
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures r == bond_le_m(*lo, *hi)))]
 #[must_use]
 pub fn bond_le(lo: &Bond, hi: &Bond) -> bool {
     if matches!(lo, Bond::Misbound) || matches!(hi, Bond::Misbound) {
@@ -428,6 +452,7 @@ pub fn bond_le(lo: &Bond, hi: &Bond) -> bool {
     bond_rank(lo) <= bond_rank(hi)
 }
 #[cfg_attr(creusot, ensures(result.deep_model() == bond_compose_m(a.deep_model(), b.deep_model())))]
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures r == bond_compose_m(*a, *b)))]
 #[must_use]
 pub fn bond_compose(a: &Bond, b: &Bond) -> Bond {
     if matches!(a, Bond::Misbound) || matches!(b, Bond::Misbound) {
@@ -440,11 +465,13 @@ pub fn bond_compose(a: &Bond, b: &Bond) -> Bond {
     }
 }
 #[cfg_attr(creusot, ensures(result.deep_model() == bond_compose_m(a.deep_model(), b.deep_model())))]
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures r == bond_compose_m(*a, *b)))]
 #[must_use]
 pub fn bond_meet(a: &Bond, b: &Bond) -> Bond {
     bond_compose(a, b)
 }
 #[cfg_attr(creusot, ensures(result@ == mrank(m.deep_model())))]
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures r as int == mrank(*m)))]
 #[must_use]
 pub fn merge_rank(m: &Merge) -> i8 {
     match m {
@@ -454,6 +481,7 @@ pub fn merge_rank(m: &Merge) -> i8 {
     }
 }
 #[cfg_attr(creusot, ensures(result == merge_le_m(lo.deep_model(), hi.deep_model())))]
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures r == merge_le_m(*lo, *hi)))]
 #[must_use]
 pub fn merge_le(lo: &Merge, hi: &Merge) -> bool {
     if matches!(lo, Merge::Conflated) || matches!(hi, Merge::Conflated) {
@@ -462,6 +490,7 @@ pub fn merge_le(lo: &Merge, hi: &Merge) -> bool {
     merge_rank(lo) <= merge_rank(hi)
 }
 #[cfg_attr(creusot, ensures(result.deep_model() == merge_compose_m(a.deep_model(), b.deep_model())))]
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures r == merge_compose_m(*a, *b)))]
 #[must_use]
 pub fn merge_compose(a: &Merge, b: &Merge) -> Merge {
     if matches!(a, Merge::Conflated) || matches!(b, Merge::Conflated) {
@@ -474,6 +503,7 @@ pub fn merge_compose(a: &Merge, b: &Merge) -> Merge {
     }
 }
 #[cfg_attr(creusot, ensures(result.deep_model() == merge_compose_m(a.deep_model(), b.deep_model())))]
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures r == merge_compose_m(*a, *b)))]
 #[must_use]
 pub fn merge_meet(a: &Merge, b: &Merge) -> Merge {
     merge_compose(a, b)
@@ -481,6 +511,7 @@ pub fn merge_meet(a: &Merge, b: &Merge) -> Merge {
 
 #[derive(Clone)]
 #[cfg_attr(creusot, derive(DeepModel), DeepModelTy = "GradeM")]
+#[cfg_attr(verus_keep_ghost, verus_verify)]
 pub struct Grade {
     pub q: Fate,
     pub b: Fate,
@@ -490,6 +521,7 @@ pub struct Grade {
     pub merge: Merge,
 }
 #[cfg_attr(creusot, ensures(result.deep_model() == eps_m()))]
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures grade_m(r) == eps_m()))]
 #[must_use]
 pub fn epsilon() -> Grade {
     Grade {
@@ -502,6 +534,7 @@ pub fn epsilon() -> Grade {
     }
 }
 #[cfg_attr(creusot, ensures(result.deep_model() == grade_compose_m(a.deep_model(), b.deep_model())))]
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures grade_m(r) == grade_compose_m(grade_m(*a), grade_m(*b))))]
 #[must_use]
 pub fn grade_compose(a: &Grade, b: &Grade) -> Grade {
     Grade {
@@ -514,6 +547,7 @@ pub fn grade_compose(a: &Grade, b: &Grade) -> Grade {
     }
 }
 #[cfg_attr(creusot, ensures(result.deep_model() == grade_meet_m(a.deep_model(), b.deep_model())))]
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures grade_m(r) == grade_meet_m(grade_m(*a), grade_m(*b))))]
 #[must_use]
 pub fn grade_meet(a: &Grade, b: &Grade) -> Grade {
     Grade {
@@ -538,6 +572,7 @@ pub struct Node {
     pub kind: String,
     pub present: Vec<String>,
 }
+#[cfg_attr(verus_keep_ghost, verus_verify)]
 pub struct Floor {
     pub q: Option<Fate>,
     pub b: Option<Fate>,
@@ -1000,6 +1035,7 @@ pub fn acc(edges: &[Edge], node: &str, fuel: usize, memo: &mut BTreeMap<String, 
     g
 }
 #[cfg_attr(creusot, ensures((result@.len() == 0) == floor_le_m(*fl, g.deep_model())))]
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures (r@.len() == 0) == floor_le_m(*fl, grade_m(*g))))]
 #[must_use]
 pub fn violations(fl: &Floor, g: &Grade) -> Vec<String> {
     let mut v = Vec::new();
@@ -1137,6 +1173,7 @@ pub fn check(doc: &Doc) -> (String, Option<(String, String)>) {
 /// traversal) can compare grades in-process instead of reimplementing the
 /// order and forking the semantics.
 #[cfg_attr(creusot, ensures(result == grade_le_m(lo.deep_model(), hi.deep_model())))]
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures r == grade_le_m(grade_m(*lo), grade_m(*hi))))]
 #[must_use]
 pub fn grade_le(lo: &Grade, hi: &Grade) -> bool {
     fate_le(&lo.q, &hi.q)
