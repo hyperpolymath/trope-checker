@@ -20,7 +20,8 @@ PROOF-POLICY §1.2 asks for Creusot (with Pearlite contracts) and Verus on Rust
 code. This gate is the Verus half. *Creusot plus Verus are not two independent
 witnesses.* Both read the same Rust source. Both compare it with a model that
 one author transcribed from that source (`creusot_spec.rs` and `verus_model.rs`
-state the same functions line for line). Both end in SMT solvers, and Z3 is one
+define the same functions under the same names; four of them differ in layout
+only). Both end in SMT solvers, and Z3 is one
 of Creusot's. An error in the model, or in what the model is taken to mean,
 passes both. What the second verifier adds is a different translation of Rust
 into logic and a different standard-library specification, so a fault in one

@@ -6,9 +6,12 @@
 // Compiled ONLY under `cfg(verus_keep_ghost)`, which Verus itself sets (see the
 // top of lib.rs). An ordinary build never sees this file.
 //
-// This is the Verus counterpart of `creusot_spec.rs`, and it is deliberately a
-// transcription of the same statements, so the two verifiers can be read side by
-// side. It is NOT a second independent witness: both check the same Rust source
+// This is the Verus counterpart of `creusot_spec.rs`: the same model types, the
+// same function names and the same law statements, so the two verifiers can be
+// read side by side. Four models (`dadd_m`, `dadd_x`, `fate_le_m`,
+// `fate_compose_m`) are written clause by clause from the Rust source, where
+// `creusot_spec.rs` restates them as nested matches. It is NOT a second
+// independent witness: both check the same Rust source
 // against models written by the same hand, and both end in an SMT solver
 // (PROOF-POLICY §1.2; verification/verus/README.adoc, "What this is not").
 //
@@ -170,20 +173,13 @@ pub open spec fn in_i64(n: int) -> bool {
 
 /// `dadd`, as shipped: SATURATING. A finite sum outside the `i64` range is `Inf`.
 pub open spec fn dadd_m(a: DeltaM, b: DeltaM) -> DeltaM {
-    match a {
-        DeltaM::Top => DeltaM::Top,
-        DeltaM::Inf => match b {
-            DeltaM::Top => DeltaM::Top,
-            _ => DeltaM::Inf,
-        },
-        DeltaM::Q(x) => match b {
-            DeltaM::Top => DeltaM::Top,
-            DeltaM::Inf => DeltaM::Inf,
-            DeltaM::Q(y) => if in_i64(x + y) {
-                DeltaM::Q(x + y)
-            } else {
-                DeltaM::Inf
-            },
+    match (a, b) {
+        (DeltaM::Top, _) | (_, DeltaM::Top) => DeltaM::Top,
+        (DeltaM::Inf, _) | (_, DeltaM::Inf) => DeltaM::Inf,
+        (DeltaM::Q(x), DeltaM::Q(y)) => if in_i64(x + y) {
+            DeltaM::Q(x + y)
+        } else {
+            DeltaM::Inf
         },
     }
 }
@@ -192,17 +188,10 @@ pub open spec fn dadd_m(a: DeltaM, b: DeltaM) -> DeltaM {
 /// §3, the Idris2 reference `Trope.Fidelity`). No program computes this: it is
 /// the reference that the saturation lemmas compare `dadd_m` against.
 pub open spec fn dadd_x(a: DeltaM, b: DeltaM) -> DeltaM {
-    match a {
-        DeltaM::Top => DeltaM::Top,
-        DeltaM::Inf => match b {
-            DeltaM::Top => DeltaM::Top,
-            _ => DeltaM::Inf,
-        },
-        DeltaM::Q(x) => match b {
-            DeltaM::Top => DeltaM::Top,
-            DeltaM::Inf => DeltaM::Inf,
-            DeltaM::Q(y) => DeltaM::Q(x + y),
-        },
+    match (a, b) {
+        (DeltaM::Top, _) | (_, DeltaM::Top) => DeltaM::Top,
+        (DeltaM::Inf, _) | (_, DeltaM::Inf) => DeltaM::Inf,
+        (DeltaM::Q(x), DeltaM::Q(y)) => DeltaM::Q(x + y),
     }
 }
 
@@ -240,27 +229,19 @@ pub open spec fn repr_d(d: DeltaM) -> bool {
 pub open spec fn fate_le_m(lo: FateM, hi: FateM) -> bool {
     if lo == hi {
         true
-    } else if lo == FateM::Falsified || hi == FateM::Falsified {
+    } else if lo is Falsified || hi is Falsified {
         false
-    } else if hi == FateM::Present {
+    } else if hi is Present {
         true
-    } else if lo == FateM::Present {
+    } else if lo is Present {
         false
     } else {
-        match lo {
-            FateM::Atten(a) => match hi {
-                FateM::Atten(b) => dle_m(a, b),
-                _ => false,
-            },
-            FateM::Predicated => match hi {
-                FateM::Atten(_) => true,
-                _ => false,
-            },
-            FateM::Dropped => match hi {
-                FateM::Atten(_) => true,
-                FateM::Predicated => true,
-                _ => false,
-            },
+        match (lo, hi) {
+            (FateM::Atten(a), FateM::Atten(b)) => dle_m(a, b),
+            (FateM::Predicated | FateM::Dropped, FateM::Atten(_)) | (
+                FateM::Dropped,
+                FateM::Predicated,
+            ) => true,
             _ => false,
         }
     }
@@ -268,25 +249,16 @@ pub open spec fn fate_le_m(lo: FateM, hi: FateM) -> bool {
 
 /// `fate_compose`, clause by clause (A1: the lie survives the drop).
 pub open spec fn fate_compose_m(a: FateM, b: FateM) -> FateM {
-    match a {
-        FateM::Falsified => FateM::Falsified,
-        FateM::Present => b,
-        FateM::Dropped => match b {
-            FateM::Falsified => FateM::Falsified,
-            _ => FateM::Dropped,
-        },
-        FateM::Predicated => match b {
-            FateM::Falsified => FateM::Falsified,
-            FateM::Dropped => FateM::Dropped,
-            _ => FateM::Predicated,
-        },
-        FateM::Atten(d1) => match b {
-            FateM::Falsified => FateM::Falsified,
-            FateM::Dropped => FateM::Dropped,
-            FateM::Present => FateM::Atten(d1),
-            FateM::Atten(d2) => FateM::Atten(dadd_m(d1, d2)),
-            FateM::Predicated => FateM::Predicated,
-        },
+    match (a, b) {
+        (FateM::Falsified, _) | (
+            FateM::Dropped | FateM::Atten(_) | FateM::Predicated,
+            FateM::Falsified,
+        ) => FateM::Falsified,
+        (FateM::Dropped, _) | (FateM::Atten(_) | FateM::Predicated, FateM::Dropped) => FateM::Dropped,
+        (FateM::Present, f) => f,
+        (FateM::Atten(d1), FateM::Present) => FateM::Atten(d1),
+        (FateM::Atten(d1), FateM::Atten(d2)) => FateM::Atten(dadd_m(d1, d2)),
+        (FateM::Atten(_), FateM::Predicated) | (FateM::Predicated, _) => FateM::Predicated,
     }
 }
 
