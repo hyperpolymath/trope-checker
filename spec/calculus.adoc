@@ -791,11 +791,12 @@ finite signature, not from arithmetic.
 *Status of the claims.* The Rust core proves the per-operation statements with
 Creusot (`src/rust/src/creusot_spec.rs`, lemmas `sat_hom`, `sat_mono`,
 `sat_floor`, `sat_fate_hom`, `sat_fate_meet`, `sat_grade_hom`, `sat_grade_meet`,
-`sat_verdict`; the rejected stem:[\top] variant is planted control `c10`). The
+`sat_verdict`; the rejected stem:[\top] variant is planted control `c10`). Verus
+checks the same per-operation statements (`src/rust/src/verus_model.rs`). The
 lifting from one operation to the fold over a whole producer graph is the
 induction this section states. It is not mechanised: the Rust accumulation
-(`acc`) is outside the Creusot scope. The conformance cases `overflow-*` and
-`no-overflow-at-max` test it on both cores. The receipt for the Creusot run is
+(`acc`) is outside the Creusot and Verus scopes. The conformance cases `overflow-*` and
+`no-overflow-at-max` test it on both cores. The receipts for the Creusot and Verus runs are
 recorded in `docs/status/PROOF-STATUS.adoc`.
 
 === Verified kernel, executable reference, fast core, conformance suite

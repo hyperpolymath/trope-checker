@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: MPL-2.0
+# Proof scope: every function Verus must verify in src/rust/src/lib.rs and
+# verus_model.rs, one per line, as Verus names it (crate name tropecheck_rs).
+# run.sh requires the set Verus reports as verified to EQUAL this list: a
+# function that drops out (for example by losing its `verus_spec` attribute) and
+# a newly verified function that is not listed both fail the gate.
+#
+# Everything else in lib.rs is external to Verus (no `verus_spec`/`verus_verify`
+# attribute), is not checked at all, and is listed as OPEN in the log by name:
+# acc, check, topo_witness_order, validate_graph, the decoder (dec_*, req,
+# str_list, decode) and the JSON parser (Json, P, parse_json). main.rs is not read.
+#
+# Program functions: the contract in lib.rs is "equals its model in verus_model.rs".
+tropecheck_rs::dkey
+tropecheck_rs::dadd
+tropecheck_rs::fate_le
+tropecheck_rs::fate_compose
+tropecheck_rs::fate_meet
+tropecheck_rs::bond_rank
+tropecheck_rs::bond_le
+tropecheck_rs::bond_compose
+tropecheck_rs::bond_meet
+tropecheck_rs::merge_rank
+tropecheck_rs::merge_le
+tropecheck_rs::merge_compose
+tropecheck_rs::merge_meet
+tropecheck_rs::epsilon
+tropecheck_rs::grade_compose
+tropecheck_rs::grade_meet
+tropecheck_rs::grade_le
+tropecheck_rs::violations
+# Derived impls. `eq` is checked against structural equality (PartialEqSpecImpl
+# in verus_model.rs); `clone` against the postcondition Verus attaches to a
+# derived Clone.
+tropecheck_rs::Bond::clone
+tropecheck_rs::Bond::eq
+tropecheck_rs::Delta::clone
+tropecheck_rs::Delta::eq
+tropecheck_rs::Fate::clone
+tropecheck_rs::Fate::eq
+tropecheck_rs::Grade::clone
+tropecheck_rs::Merge::clone
+tropecheck_rs::Merge::eq
+# Laws over the models (verus_model.rs).
+tropecheck_rs::verus_model::floor_is_repr
+tropecheck_rs::verus_model::l1_bond_assoc
+tropecheck_rs::verus_model::l1_dadd_assoc
+tropecheck_rs::verus_model::l1_fate_assoc
+tropecheck_rs::verus_model::l1_grade_assoc
+tropecheck_rs::verus_model::l1_merge_assoc
+tropecheck_rs::verus_model::l4_dadd_mono
+tropecheck_rs::verus_model::sat_dadd
+tropecheck_rs::verus_model::sat_fate_floor
+tropecheck_rs::verus_model::sat_fate_hom
+tropecheck_rs::verus_model::sat_fate_meet
+tropecheck_rs::verus_model::sat_floor
+tropecheck_rs::verus_model::sat_grade_hom
+tropecheck_rs::verus_model::sat_grade_meet
+tropecheck_rs::verus_model::sat_hom
+tropecheck_rs::verus_model::sat_id
+tropecheck_rs::verus_model::sat_mono
+tropecheck_rs::verus_model::sat_sound
+tropecheck_rs::verus_model::sat_verdict

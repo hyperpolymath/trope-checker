@@ -56,6 +56,8 @@ workflows:
         - 'actions/checkout@v7.0.1'
     '.github/workflows/trope-check.yml':
         - 'actions/checkout@v7.0.1'
+    '.github/workflows/verus.yml':
+        - 'actions/checkout@v7.0.1'
     '.github/workflows/wellknown-enforcement.yml':
         - 'actions/checkout@v7.0.1'
     '.github/workflows/workflow-linter.yml':

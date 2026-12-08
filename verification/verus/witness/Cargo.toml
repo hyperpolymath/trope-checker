@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: © 2026 Jonathan D.A. Jewell (hyperpolymath) <j.d.a.jewell@open.ac.uk>
+# SPDX-License-Identifier: MPL-2.0
+#
+# Executable falsity witnesses for the Verus gate. Plain Rust, plain cargo test,
+# no Verus. They make each control's falsity and each mutant's contract break a
+# checked fact, independent of the solver, so a solver that merely gives up can
+# never pass as a refusal. See ../README.adoc, "What a refusal means".
+[package]
+name = "tropecheck-verus-witness"
+version = "0.1.0"
+edition = "2021"
+license = "MPL-2.0"
+publish = false
+
+[dependencies]
+tropecheck-rs = { path = "../../../src/rust" }
+
+# Mutant m10 is an unchecked `+`. Its break is a wrap or a panic depending on
+# this flag; the shipped release profile sets it (src/rust/Cargo.toml), and the
+# witness must fail either way, so it is fixed here rather than left to defaults.
+[profile.test]
+overflow-checks = true
+
+[workspace]

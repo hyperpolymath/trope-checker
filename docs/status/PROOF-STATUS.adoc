@@ -159,7 +159,7 @@ inputs the Rust order is not the Agda/Idris2 order (next paragraph). See
 `verification/creusot/README.adoc`.
 
 *Rust loss addition (overflow fix, 7 Dec 2026): CHANGED since that receipt.
-Creusot: CI receipt run 47955043481 (head 4a06455, 8 Dec 2026). Verus: NOT RUN.* Until this change
+Creusot: CI receipt run 47955043481 (head 4a06455, 8 Dec 2026). Verus: see the next paragraph.* Until this change
 `dadd` computed `x + y` on `i64` under a no-overflow precondition (owner
 ruling 1). The precondition was proved for `dadd` alone and never discharged at
 `acc`, which is outside the Creusot build. Release builds have overflow checks
@@ -182,8 +182,38 @@ that the fold in `acc` computes the saturation of the exact grade for a whole
 document. The lemmas are per operation; the lifting is the induction stated in
 `spec/calculus.adoc` ("Machine carrier and the integer bound") and is tested by
 the conformance cases `overflow-*` and `no-overflow-at-max` on both cores.
-Verus has no harness in this repository, so no Verus check was run on this
-change or on the code before it (PROOF-POLICY §1.2 asks for both verifiers).
+When this change was made Verus had no harness in this repository, so run
+47955043481 and the hand run above are Creusot only. The Verus gate was added
+afterwards (next paragraph).
+
+*Rust (Verus): VERIFIED on its stated scope by a local run, 8 Dec 2026. CI
+receipt: CI-RECEIPT-PENDING.* Verus `release/0.2026.12.06.d8ac11a` with Z3
+4.16.0, both built from source at the commits in `verification/verus/PINS`,
+verified 46 functions with 0 errors, and that set equals
+`verification/verus/SCOPE`. In scope: the contracts on `dkey`, `dadd`, `fate_*`,
+`bond_*`, `merge_*`, `epsilon`, `grade_compose`, `grade_meet`, `grade_le` and
+`violations` (each equals its model in `src/rust/src/verus_model.rs`; `dadd`,
+`fate_compose` and `grade_compose` have no precondition, and Verus's overflow
+check passes on `dadd` because it calls `checked_add`); the 4 derived
+`PartialEq::eq` and 5 derived `Clone::clone` functions; and 19 lemmas: L1
+associativity under non-negative losses, L4 monotonicity of `dadd`, and the
+saturation lemmas `sat_*` including `sat_floor` and `sat_verdict`. In the same
+run all 6 planted false claims and all 11 code mutants were refused, each for
+the one function it targets and none on a resource limit. Each of the 17 has an
+executable witness, which holds on the shipped code, and each mutant's witness
+broke on its mutant. NOT ATTEMPTED under Verus, proved by Creusot only: L2, L3,
+L5, L6, L4 for fates and grades, A2, wf and honest closure, the preorder laws,
+meet as glb, the correspondence with the Agda order, and `verdict_sound`. OPEN
+under Verus as under Creusot, with no contract and not checked: `check`, `acc`,
+`topo_witness_order`, `validate_graph`, the decoder (`dec_*`, `req`,
+`str_list`), the JSON parser (`Json`, `P`, `parse_json`) and `main.rs`. Nothing
+in the Creusot scope was found that Verus could not express. Assumptions are
+rows VR-A1 to VR-A3 in `verification/verus/README.adoc`: `vstd`'s
+`assume_specification` entries for std (the "never wraps" claim rests on the
+one for `i64::checked_add`), Verus's translation, and Z3. Creusot plus Verus are
+not two independent witnesses (PROOF-POLICY §1.2): both check the same source
+against models written by one hand, and both end in SMT solvers. These are
+engineering proofs and carry no PWG grade.
 
 *Idris2 reference, Nat comparison (7 Dec 2026): `dLte` redefined; one ASSUMED
 compiler property.* `Data.Nat.lte` recurses once per unit, so the reference did

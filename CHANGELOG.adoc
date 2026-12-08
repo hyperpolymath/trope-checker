@@ -8,6 +8,26 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
 
 === [Unreleased]
 
+==== Added
+
+* *Verus gate for the Rust core (2026-12-08).*
++
+`verification/verus/` checks the Rust fast core with Verus, as PROOF-POLICY §1.2
+asks alongside Creusot. Contracts are `cfg_attr(verus_keep_ghost, ...)` lines in
+`src/rust/src/lib.rs`; the model and lemmas are in `src/rust/src/verus_model.rs`.
+`tropecheck-rs` still has no dependency and plain builds are unchanged. In
+scope: `dadd` equals the saturating model with no precondition and no unchecked
+addition, `fate_compose`, `grade_compose` and the other algebra functions equal
+their models, `violations` agrees with the floor order, L1 under non-negative
+losses, L4 for `dadd`, and the saturation lemmas (`sat_floor`, `sat_verdict` and
+the rest). Not attempted under Verus: the other laws Creusot proves. Open under
+both: `acc`, `check`, the decoder and the parser. Verus
+`release/0.2026.12.06.d8ac11a` and Z3 4.16.0 are pinned in
+`verification/verus/PINS` and built from source by `install.sh`. A local run on
+8 Dec 2026 verified 46 functions and refused all 6 planted false claims and all
+11 mutants. CI receipt: CI-RECEIPT-PENDING. Creusot plus Verus are not two
+independent witnesses.
+
 ==== Fixed
 
 * *Rust core accepted documents it should reject: loss addition wrapped
