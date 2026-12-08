@@ -2,14 +2,21 @@
 // SPDX-License-Identifier: CC-BY-SA-4.0
 = Verus proofs of the Rust fast core
 
-Status: *VERIFIED on the stated scope by a local run (8 Dec 2026). CI receipt:
-CI-RECEIPT-PENDING.*
+Status: *VERIFIED on the stated scope. CI receipt: run 48019902768 of `verus.yml`
+(head 90f214f, 8 Dec 2026).*
 
 `run.sh` was run by hand on 8 Dec 2026 in a cloud container, with Verus and Z3
 built from source at the commits in `PINS`. Verus verified 46 functions with 0
 errors, and that set equals `SCOPE`. All 6 controls and all 11 mutants were
 refused, each for the one function it targets, and every executable witness
-behaved as required. A local run is not a CI receipt.
+behaved as required.
+
+The CI receipt is run 48019902768 of `verus.yml` on head 90f214f (pull request
+137, 8 Dec 2026): `install.sh` built Z3, Verus and `vstd` from a fresh clone
+(`vstd`: 2368 verified, 0 errors), then `run.sh` reported the same result as the
+hand run. That head has the same tree as the merge commit d8efb35. `run.sh` was
+tidied after that run (local variables and an `indent` helper, no change to any
+check); the receipt does not cover the tidied script.
 
 The claim covers `SCOPE` only. Every item marked OPEN or NOT ATTEMPTED below
 stays so. `docs/status/PROOF-STATUS.adoc` says the same.

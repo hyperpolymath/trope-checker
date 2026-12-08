@@ -69,15 +69,23 @@ run_verus() {
 
 # The functions Verus ran, by outcome, from its JSON report.
 fns_with() { # fns_with JSON true|false
-  jq -r --argjson ok "$2" \
+  local json="$1" ok="$2"
+  jq -r --argjson ok "$ok" \
     '.["times-ms"].smt["smt-run-module-times"][]["function-breakdown"][] | select(.success == $ok) | .function' \
-    "$1" 2>/dev/null | sort
+    "$json" 2>/dev/null | sort
 }
-result_of() { jq -r ".[\"verification-results\"][\"$2\"]" "$1" 2>/dev/null; }
+result_of() { # result_of JSON KEY
+  local json="$1" key="$2"
+  jq -r --arg key "$key" '.["verification-results"][$key]' "$json" 2>/dev/null
+}
+
+# indent: quote a log excerpt into the gate's own output.
+indent() { sed 's/^/    | /'; }
 
 # show_log NAME: print the diagnostics of an unrecognised outcome into the CI log.
 show_log() {
-  sed 's/\x1b\[[0-9;]*m//g' "$log/$1.log" | tail -40 | sed 's/^/    | /'
+  local name="$1"
+  sed 's/\x1b\[[0-9;]*m//g' "$log/$name.log" | tail -40 | indent
 }
 
 # verus_refused NAME FN VERIFIED: true only if Verus itself refused exactly FN.
@@ -154,7 +162,7 @@ if (cd "$wit" && cargo test --offline --locked -q) >"$log/witness.log" 2>&1; the
   echo "witnesses (good): every control and mutant witness holds on the shipped code"
 else
   echo "FAIL: a witness does not hold on the shipped code (see $log/witness.log)"
-  tail -40 "$log/witness.log" | sed 's/^/    | /'
+  tail -40 "$log/witness.log" | indent
   fail=1
 fi
 
@@ -175,7 +183,7 @@ for file in "${controls[@]}"; do
     fail=1
   else
     echo "refused (good): control $c"
-    sed 's/\x1b\[[0-9;]*m//g' "$log/control-$c.log" | grep -E '^error: ' | head -1 | sed 's/^/    | /'
+    sed 's/\x1b\[[0-9;]*m//g' "$log/control-$c.log" | grep -E '^error: ' | head -1 | indent
   fi
 done
 
@@ -211,7 +219,7 @@ while IFS=$'\t' read -r id fn old new; do
     fail=1
   elif ! grep -q 'test result: FAILED. 0 passed; 1 failed' "$log/mutant-$id-witness.log"; then
     echo "FAIL: mutant $id: the witness did not run exactly one failing test (see $log/mutant-$id-witness.log)"
-    tail -20 "$log/mutant-$id-witness.log" | sed 's/^/    | /'
+    tail -20 "$log/mutant-$id-witness.log" | indent
     fail=1
   else
     echo "witness breaks (good): mutant $id"
@@ -225,7 +233,7 @@ while IFS=$'\t' read -r id fn old new; do
     fail=1
   else
     echo "refused (good): mutant $id ($fn)"
-    sed 's/\x1b\[[0-9;]*m//g' "$log/mutant-$id.log" | grep -E '^error: ' | head -1 | sed 's/^/    | /'
+    sed 's/\x1b\[[0-9;]*m//g' "$log/mutant-$id.log" | grep -E '^error: ' | head -1 | indent
   fi
   rm -rf "$work"
 done < "$here/mutants/MUTANTS"
