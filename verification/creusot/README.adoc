@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: CC-BY-SA-4.0
 = Creusot proofs of the Rust fast core
 
-Status: *PROVED on the stated scope at head b6a3c3e. Changed since; the change
-has a local run and no CI receipt yet.*
+Status: *PROVED on the stated scope. CI receipt: run 47955043481 (head 4a06455,
+8 Dec 2026).*
 
 The last CI receipt is run 44525604501 of `.github/workflows/creusot.yml` (head
 b6a3c3e, 19 Nov 2026). Every file named in `SCOPE` proved. All 9 controls and
@@ -16,8 +16,13 @@ L1 lemmas. It added the saturation lemmas, two controls and two mutants (see
 in a cloud container with the pinned toolchain (`PINS`), on 7 Dec 2026. Every
 `SCOPE` file proved (76 Coma files of 89 translated). All 11 controls and all 9
 mutants were refused, and every witness behaved as required. A local run is not
-a CI receipt. Until the workflow has run on the merged change, cite this result
-as "local run, no CI receipt".
+a CI receipt.
+
+The CI receipt for the changed tree is run 47955043481 of `creusot.yml`, started
+by manual dispatch on head 4a06455 on 8 Dec 2026: gate GREEN, `SCOPE` proved, 11
+controls and every mutant refused. It is a dispatch run, not a pull-request run:
+the pull-request run on that head failed at startup during a repository-wide
+Actions fault and could not be retried.
 
 On 7 Dec 2026 every pull-request run of `creusot.yml` ended in
 `startup_failure` before any job started, on this change and on four unrelated
@@ -49,7 +54,7 @@ Under plain rustc every attribute expands to nothing, so runtime behaviour does 
 
 | `dkey`, `dadd`, `fate_le`, `fate_compose`, `fate_meet`, `bond_*`, `merge_*`, `epsilon`, `grade_compose`, `grade_meet`, `grade_le`
 | The result equals a clause-by-clause transcription (`*_m` in `creusot_spec.rs`). `dadd` saturates to `Inf` outside the i64 range. `dadd`, `fate_compose` and `grade_compose` have no precondition (this supersedes owner ruling 1; see "The overflow fix").
-| PROVED (run 44525604501), except `dadd`, `fate_compose` and `grade_compose`: changed 7 Dec 2026, local run only, CI receipt pending
+| PROVED (run 44525604501); `dadd`, `fate_compose` and `grade_compose` as changed 7 Dec 2026: PROVED (run 47955043481)
 
 | `violations`
 | The result is empty iff the floor is met on every coordinate it sets (`floor_le_m`).
@@ -57,11 +62,11 @@ Under plain rustc every attribute expands to nothing, so runtime behaviour does 
 
 | Saturation (7 Dec 2026). `dsat` maps the exact carrier ℕ ∪ {∞, ⊤} onto the machine carrier. On non-negative losses it is a homomorphism for loss addition and for fate and grade composition and meet (`sat_hom`, `sat_fate_hom`, `sat_fate_meet`, `sat_grade_hom`, `sat_grade_meet`). It is monotone (`sat_mono`), never over-retains (`sat_sound`), and preserves the comparison with every floor the machine holds (`sat_floor`, `sat_fate_floor`, `sat_verdict`). These are per-operation statements on the model. The fold over a producer graph in `acc` is OPEN, so "the shipped verdict is the exact verdict" for a whole document is argued in `spec/calculus.adoc` and tested by conformance. It is not proved
 | Lemmas in `creusot_spec.rs`
-| Local run only (7 Dec 2026), CI receipt pending
+| PROVED (run 47955043481)
 
-| L1 (under non-negative losses since 7 Dec 2026; that restatement has a local run only), L2, L6, L3 (`Falsified`, `Misbound`, `Conflated`, fidelity `Top`/`Inf`), L5, honest closure, wf preservation, preorder and antisymmetry, A2 and chain on the honest fragment, L4 per coordinate and at grade level, meet as glb on the honest fragment, honest correspondence with Agda `fateLte`/`bondLte`/`mergeLte`/`dLte`, and verdict soundness as a lemma about the order only (floor ⊑ g and g ⊑ ρ imply floor ⊑ ρ). That is not a proof about the shipped `check`, which is OPEN
+| L1 (under non-negative losses since 7 Dec 2026; that restatement: run 47955043481), L2, L6, L3 (`Falsified`, `Misbound`, `Conflated`, fidelity `Top`/`Inf`), L5, honest closure, wf preservation, preorder and antisymmetry, A2 and chain on the honest fragment, L4 per coordinate and at grade level, meet as glb on the honest fragment, honest correspondence with Agda `fateLte`/`bondLte`/`mergeLte`/`dLte`, and verdict soundness as a lemma about the order only (floor ⊑ g and g ⊑ ρ imply floor ⊑ ρ). That is not a proof about the shipped `check`, which is OPEN
 | Lemmas in `creusot_spec.rs`
-| PROVED (run 44525604501)
+| PROVED (run 44525604501; L1 as restated: run 47955043481)
 
 | `acc`, `check`, `topo_witness_order`, `validate_graph`
 | No contract, and excluded from the Creusot build with `#[cfg(not(creusot))]`. Each uses `BTreeMap`/`BTreeSet`, for which creusot-std v0.15.0 has no specs, and `acc` recurses without a variant.
