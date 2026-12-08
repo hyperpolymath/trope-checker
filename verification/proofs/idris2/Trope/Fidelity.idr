@@ -78,21 +78,65 @@ DecEq Delta where
   decEq Unknown Total  = No (\Refl impossible)
   decEq Unknown Unknown = Yes Refl
 
+-- ── The Nat comparison, and its runtime cost ────────────────────────────────
+-- The order on finite losses is `lteN`, defined through `compareNat`. It is not
+-- `Data.Nat.lte`, for a runtime reason: `lte` recurses once per unit and the
+-- Idris2 backends do not replace it, so comparing two losses near the IR integer
+-- bound (2^63-1, calculus "Machine carrier") took about 2^63 steps and the
+-- reference checker never answered. `compareNat` IS run as one machine-integer
+-- comparison: the compiler rewrites every call to it into `compareInteger`
+-- (Idris2 v0.8.0, `src/Compiler/Opts/Constructor.idr`, `natHack`, alongside
+-- `plus` and `equalNat`). Its Prelude definition is recursive and is not what
+-- runs. That rewrite is a property of the pinned compiler, ASSUMED here and not
+-- proved; the conformance cases `overflow-floor-at-max` and `no-overflow-at-max`
+-- do not finish without it, so a compiler that dropped it would hang the
+-- conformance run instead of passing it.
+--
+-- `lteN` and `lte` are the same function: `lteNIsLte` proves it on every input.
+-- Every proof below is about `lteN`, the function that is compiled. No
+-- `%transform` rule is used (owner ruling, 7 Dec 2026).
+
+||| "Not greater than", on the result of a comparison.
+public export
+notGT : Ordering -> Bool
+notGT GT = False
+notGT _  = True
+
+||| Boolean `a ≤ b` on Nat, by one integer comparison at run time.
+public export
+lteN : Nat -> Nat -> Bool
+lteN a b = notGT (compareNat a b)
+
+||| `lteN` is `Data.Nat.lte`.
+export
+lteNIsLte : (a, b : Nat) -> lteN a b = lte a b
+lteNIsLte Z     Z     = Refl
+lteNIsLte Z     (S k) = Refl
+lteNIsLte (S j) Z     = Refl
+lteNIsLte (S j) (S k) = lteNIsLte j k
+
 ||| Fidelity RETENTION order as a decidable Boolean: `dLte x y` is true iff y
 ||| retains at least as much fidelity as x. Retention DECREASES as loss grows:
 ||| Q 0 (top) ⊐ Q 1 ⊐ ... ⊐ Total ⊐ Unknown (bottom).
 public export
 dLte : Delta -> Delta -> Bool
 dLte Unknown _        = True            -- ⊤ is the bottom: ⊤ ⊑ everything
-dLte (Q a)   (Q b)    = lte b a         -- y=Q b retains ≥ x=Q a  iff  b ≤ a
+dLte (Q a)   (Q b)    = lteN b a         -- y=Q b retains ≥ x=Q a  iff  b ≤ a
 dLte (Q a)   Total    = False           -- a finite loss is not ⊑ total loss
 dLte (Q a)   Unknown  = False           -- nothing finite is ⊑ ⊤
 dLte Total   (Q b)    = True            -- total loss ⊑ any finite loss
 dLte Total   Total    = True
 dLte Total   Unknown  = False
 
-||| `lte` on Nat is reflexive (Boolean form).
-lteReflB : (n : Nat) -> lte n n = True
+||| Zero is below every Nat. (`Data.Nat.lte Z _` reduces without a case split;
+||| `compareNat Z n` does not, so this is a lemma here.)
+export
+lteNZero : (n : Nat) -> lteN Z n = True
+lteNZero Z     = Refl
+lteNZero (S k) = Refl
+
+||| `lteN` is reflexive (Boolean form).
+lteReflB : (n : Nat) -> lteN n n = True
 lteReflB Z     = Refl
 lteReflB (S k) = lteReflB k
 
@@ -103,33 +147,33 @@ dLteRefl (Q a)    = lteReflB a
 dLteRefl Total    = Refl
 dLteRefl Unknown  = Refl
 
--- ── Nat Boolean-lte plumbing for the dplus monotonicity lemmas ──────────────
+-- ── Nat Boolean-lteN plumbing for the dplus monotonicity lemmas ──────────────
 -- (Needed by Trope.Soundness.fateL4Mono{L,R} — the L4 monotonicity restored by
 -- R-2026-07-07 (A1)/(A2) — for the Atten/Atten cases.)
 
-||| Boolean lte is preserved by a successor on the right.
-lteSuccRightB : (a, b : Nat) -> lte a b = True -> lte a (S b) = True
-lteSuccRightB Z     _     _   = Refl
+||| Boolean lteN is preserved by a successor on the right.
+lteSuccRightB : (a, b : Nat) -> lteN a b = True -> lteN a (S b) = True
+lteSuccRightB Z     b     _   = lteNZero (S b)
 lteSuccRightB (S k) Z     prf = absurd prf
 lteSuccRightB (S k) (S j) prf = lteSuccRightB k j prf
 
 ||| `m ≤ m + n` (Boolean lte), by induction on m.
-lteBSelfPlus : (m, n : Nat) -> lte m (m + n) = True
-lteBSelfPlus Z     n = Refl
+lteBSelfPlus : (m, n : Nat) -> lteN m (m + n) = True
+lteBSelfPlus Z     n = lteNZero n
 lteBSelfPlus (S k) n = lteBSelfPlus k n
 
 ||| `n ≤ m + n` (Boolean lte), by induction on m.
-lteBPlusLeft : (m, n : Nat) -> lte n (m + n) = True
+lteBPlusLeft : (m, n : Nat) -> lteN n (m + n) = True
 lteBPlusLeft Z     n = lteReflB n
 lteBPlusLeft (S k) n = lteSuccRightB n (k + n) (lteBPlusLeft k n)
 
-||| Boolean lte is monotone under addition of a constant on the LEFT.
-ltePlusMonoLeft : (c, a, b : Nat) -> lte a b = True -> lte (c + a) (c + b) = True
+||| Boolean lteN is monotone under addition of a constant on the LEFT.
+ltePlusMonoLeft : (c, a, b : Nat) -> lteN a b = True -> lteN (c + a) (c + b) = True
 ltePlusMonoLeft Z     a b prf = prf
 ltePlusMonoLeft (S k) a b prf = ltePlusMonoLeft k a b prf
 
-||| Boolean lte is monotone under addition of a constant on the RIGHT.
-ltePlusMonoRight : (a, b, c : Nat) -> lte a b = True -> lte (a + c) (b + c) = True
+||| Boolean lteN is monotone under addition of a constant on the RIGHT.
+ltePlusMonoRight : (a, b, c : Nat) -> lteN a b = True -> lteN (a + c) (b + c) = True
 ltePlusMonoRight Z     b     c _   = lteBPlusLeft b c
 ltePlusMonoRight (S x) Z     c prf = absurd prf
 ltePlusMonoRight (S x) (S y) c prf = ltePlusMonoRight x y c prf

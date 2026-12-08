@@ -35,3 +35,8 @@ trope-rust:
 # Creusot proofs of the Rust fast core, with planted controls and mutants
 creusot:
     bash verification/creusot/run.sh
+
+# Exit 3 means Verus is not installed: OPEN, nothing checked. Pins: verification/verus/PINS.
+# Verus proofs of the Rust fast core, with planted controls and mutants
+verus:
+    bash verification/verus/run.sh

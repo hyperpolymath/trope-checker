@@ -40,4 +40,4 @@ jobs:
       # scanner commit as the Hypatia lanes, not the reusable's older
       # default — two scanner versions grading one repo is a clash, not
       # defence in depth.
-      hypatia-ref: adb2f41db34156cf81b2508f6596a10c7f076098
+      hypatia-ref: 6693f9aed8e4383f78a3d01b600b32663bf7a45c

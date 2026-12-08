@@ -2,12 +2,40 @@
 // SPDX-License-Identifier: CC-BY-SA-4.0
 = Creusot proofs of the Rust fast core
 
-Status: *PROVED on the stated scope*. The receipt is CI run 44525604501 of
-`.github/workflows/creusot.yml` (head b6a3c3e, 19 Nov 2026). Every file named in
-`SCOPE` proved. All 9 controls and all 7 mutants were refused, and every
-executable witness behaved as required. The claim covers `SCOPE` only. Every item
-marked OPEN below stays OPEN, and the derived `Clone` and `PartialEq` files are
-assumed (CR-A1), not proved. `docs/status/PROOF-STATUS.adoc` cites the same run.
+Status: *PROVED on the stated scope. CI receipt: run 47955043481 (head 4a06455,
+8 Dec 2026).*
+
+The last CI receipt is run 44525604501 of `.github/workflows/creusot.yml` (head
+b6a3c3e, 19 Nov 2026). Every file named in `SCOPE` proved. All 9 controls and
+all 7 mutants were refused, and every executable witness behaved as required.
+That receipt is for the code as it was then.
+
+The saturation change of 7 Dec 2026 altered `dadd`, its model `dadd_m` and the
+L1 lemmas. It added the saturation lemmas, two controls and two mutants (see
+"The overflow fix" below). `run.sh` was run once on the changed tree, by hand,
+in a cloud container with the pinned toolchain (`PINS`), on 7 Dec 2026. Every
+`SCOPE` file proved (76 Coma files of 89 translated). All 11 controls and all 9
+mutants were refused, and every witness behaved as required. A local run is not
+a CI receipt.
+
+The CI receipt for the changed tree is run 47955043481 of `creusot.yml`, started
+by manual dispatch on head 4a06455 on 8 Dec 2026: gate GREEN, `SCOPE` proved, 11
+controls and every mutant refused. It is a dispatch run, not a pull-request run:
+the pull-request run on that head failed at startup during a repository-wide
+Actions fault and could not be retried.
+
+On 7 Dec 2026 every pull-request run of `creusot.yml` ended in
+`startup_failure` before any job started, on this change and on four unrelated
+branches. The workflow file was byte-identical to the one that ran on 6 Dec.
+The cause was `.github/workflows/actions.lock`: when the lock was regenerated on
+`main` (#132) it had no entry for `creusot.yml`, and a workflow with no lock
+entry does not start. This change restores the entry, by hand, as the two
+lines `gh actions-lock` wrote before; the tool was not available where the
+change was made, so regenerate the lock with it at the next opportunity.
+
+The claim covers `SCOPE` only. Every item marked OPEN below stays OPEN, and the
+derived `Clone` and `PartialEq` files are assumed (CR-A1), not proved.
+`docs/status/PROOF-STATUS.adoc` says the same.
 
 == What is checked, and where
 
@@ -25,16 +53,20 @@ Under plain rustc every attribute expands to nothing, so runtime behaviour does 
 | Code | Contract | State
 
 | `dkey`, `dadd`, `fate_le`, `fate_compose`, `fate_meet`, `bond_*`, `merge_*`, `epsilon`, `grade_compose`, `grade_meet`, `grade_le`
-| The result equals a clause-by-clause transcription (`*_m` in `creusot_spec.rs`). `dadd`, `fate_compose` and `grade_compose` require no i64 overflow (owner ruling 1).
-| PROVED (run 44525604501)
+| The result equals a clause-by-clause transcription (`*_m` in `creusot_spec.rs`). `dadd` saturates to `Inf` outside the i64 range. `dadd`, `fate_compose` and `grade_compose` have no precondition (this supersedes owner ruling 1; see "The overflow fix").
+| PROVED (run 44525604501); `dadd`, `fate_compose` and `grade_compose` as changed 7 Dec 2026: PROVED (run 47955043481)
 
 | `violations`
 | The result is empty iff the floor is met on every coordinate it sets (`floor_le_m`).
 | PROVED (run 44525604501)
 
-| L1, L2, L6, L3 (`Falsified`, `Misbound`, `Conflated`, fidelity `Top`/`Inf`), L5, honest closure, wf preservation, preorder and antisymmetry, A2 and chain on the honest fragment, L4 per coordinate and at grade level, meet as glb on the honest fragment, honest correspondence with Agda `fateLte`/`bondLte`/`mergeLte`/`dLte`, and verdict soundness as a lemma about the order only (floor ⊑ g and g ⊑ ρ imply floor ⊑ ρ). That is not a proof about the shipped `check`, which is OPEN
+| Saturation (7 Dec 2026). `dsat` maps the exact carrier ℕ ∪ {∞, ⊤} onto the machine carrier. On non-negative losses it is a homomorphism for loss addition and for fate and grade composition and meet (`sat_hom`, `sat_fate_hom`, `sat_fate_meet`, `sat_grade_hom`, `sat_grade_meet`). It is monotone (`sat_mono`), never over-retains (`sat_sound`), and preserves the comparison with every floor the machine holds (`sat_floor`, `sat_fate_floor`, `sat_verdict`). These are per-operation statements on the model. The fold over a producer graph in `acc` is OPEN, so "the shipped verdict is the exact verdict" for a whole document is argued in `spec/calculus.adoc` and tested by conformance. It is not proved
 | Lemmas in `creusot_spec.rs`
-| PROVED (run 44525604501)
+| PROVED (run 47955043481)
+
+| L1 (under non-negative losses since 7 Dec 2026; that restatement: run 47955043481), L2, L6, L3 (`Falsified`, `Misbound`, `Conflated`, fidelity `Top`/`Inf`), L5, honest closure, wf preservation, preorder and antisymmetry, A2 and chain on the honest fragment, L4 per coordinate and at grade level, meet as glb on the honest fragment, honest correspondence with Agda `fateLte`/`bondLte`/`mergeLte`/`dLte`, and verdict soundness as a lemma about the order only (floor ⊑ g and g ⊑ ρ imply floor ⊑ ρ). That is not a proof about the shipped `check`, which is OPEN
+| Lemmas in `creusot_spec.rs`
+| PROVED (run 44525604501; L1 as restated: run 47955043481)
 
 | `acc`, `check`, `topo_witness_order`, `validate_graph`
 | No contract, and excluded from the Creusot build with `#[cfg(not(creusot))]`. Each uses `BTreeMap`/`BTreeSet`, for which creusot-std v0.15.0 has no specs, and `acc` recurses without a variant.
@@ -44,6 +76,44 @@ Under plain rustc every attribute expands to nothing, so runtime behaviour does 
 | No contract yet, and excluded from the Creusot build with `#[cfg(not(creusot))]`: Creusot rejects the recursive `Json` type (nested under `Vec`) and the mutually recursive `value`/`array`/`object` without termination arguments. The intended contract is that `Ok` implies honest, non-negative and A3-normal, and that `Predicated` occurs only when `is_q`.
 | OPEN
 |===
+
+== The overflow fix (7 Dec 2026)
+
+Until this change `dadd` added two `i64` losses with `x + y` and carried a
+no-overflow precondition (`d_no_ovf`, owner ruling 1). The precondition was
+proved for `dadd` in isolation and never discharged at `acc`, the caller that
+feeds it document data, because `acc` is outside the Creusot build. Release
+builds have overflow checks off, so `Q(i64::MAX) + Q(1)` wrapped to a negative
+loss, `fate_le` ranked it as very high retention, and the checker returned
+`p-sufficient`. The proof was true and did not cover the failure.
+
+`dadd` now uses `checked_add` and returns `Inf` when the sum leaves the range.
+The precondition is gone at all three levels, so there is nothing left to
+discharge at `acc`. What changed in the proof:
+
+* `dadd_m` is the saturating function. `dadd_x` is exact addition, kept as the
+  specification to compare against.
+* L1 (associativity) now requires non-negative losses. With a negative loss it
+  is false: `(MAX + 1) + (-1) = Inf` and `MAX + (1 + (-1)) = MAX`. The decoder
+  admits only non-negative losses. A direct library caller that builds
+  `Delta::Q` with a negative number is outside L1, as it already was outside L4.
+* Control `c02` was "dadd called without its overflow precondition". That
+  precondition no longer exists, so the slot now plants "dadd is exact on every
+  pair of finite losses". `c09` plants L1 without non-negativity. `c10` plants
+  "saturating to `Top` preserves verdicts", the design that was rejected.
+* Mutant `m05` was re-anchored on the new line. `m08` makes the overflow branch
+  wrap again. `m09` makes it return `Top`.
+
+`Inf` and not `Top`: see `spec/calculus.adoc`, "Machine carrier and the integer
+bound". In short, both are sound, and only `Inf` returns the verdict exact
+addition returns (`sat_floor`; `c10` is the counterexample for `Top`).
+
+Verus: the Creusot runs cited above did not run Verus; there was no harness
+then. A Verus gate now exists in `verification/verus/` and checks the same
+program functions and the saturation lemmas (local run 8 Dec 2026, 46 verified,
+6 controls and 11 mutants refused; CI receipt: run 48019902768 of `verus.yml`, head 90f214f). Creusot was re-run on the tree that carries the Verus attributes: run 48022649074 of `creusot.yml`, head d8efb35, green. It does not
+restate the other laws proved here. The two gates are not independent witnesses
+(PROOF-POLICY §1.2): see `verification/verus/README.adoc`, "What this is not".
 
 == The divergence this proof carries (not fixed)
 
@@ -107,7 +177,7 @@ So each refusal also has an executable falsity witness, in `witness/` (plain
 * `witness/tests/controls.rs`: one test per control, named after it. It runs a
   concrete counterexample on the shipped code and passes exactly when that
   control's claim is false. Examples: `fate_compose(Dropped, Falsified)` is
-  `Falsified` (c01), `dadd(Q(i64::MAX), Q(1))` overflows (c02), and
+  `Falsified` (c01), `dadd(Q(i64::MAX), Q(1))` is `Inf`, not the exact sum (c02), and
   `meet(Falsified, Present) = Dropped` is not below `Falsified` (c03).
 * `witness/tests/mutants.rs`: one test per mutant, named by its id. It states the
   function's contract on one concrete input. It must pass on the shipped code and

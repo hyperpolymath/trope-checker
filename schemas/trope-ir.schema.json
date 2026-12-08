@@ -60,11 +60,12 @@
       ]
     },
     "delta": {
-      "$comment": "A fidelity element of N union {inf, top}. Finite delta is tropical (min-plus) quantified loss; inf is total quantified loss; top is loss of unknown amount. Attenuated(0) is wire-legal and is normalized to Present at IR ingest (R-2026-07-07-03, A3): validators rewrite it before grading.",
+      "$comment": "A fidelity element of N union {inf, top}. Finite delta is tropical (min-plus) quantified loss; inf is total quantified loss; top is loss of unknown amount. Attenuated(0) is wire-legal and is normalized to Present at IR ingest (R-2026-07-07-03, A3): validators rewrite it before grading. A finite delta lies in the signed 64-bit range, 0 to 2^63-1 (calculus, Machine carrier): checkers reject anything larger as a validation fault. A validator that reads numbers as IEEE doubles cannot separate 2^63 from 2^63-1, so at that one boundary the checkers, not this schema, are the authority.",
       "oneOf": [
         {
           "type": "integer",
-          "minimum": 0
+          "minimum": 0,
+          "maximum": 9223372036854775807
         },
         {
           "type": "string",

@@ -35,6 +35,19 @@ pub mod creusot_spec;
 #[cfg(creusot)]
 use creusot_spec::*;
 
+// ──────────────────────────── Verus (verification only) ────────────────────────────
+// Same arrangement for Verus. `cfg(verus_keep_ghost)` is set only by Verus itself
+// (verification/verus/run.sh runs `verus` on this file; there is no extra crate
+// and no Cargo dependency: `vstd` ships inside the Verus toolchain). Under plain
+// rustc every `cfg_attr(verus_keep_ghost, ..)` below expands to nothing. The
+// Verus model and laws live in `verus_model.rs`.
+#[cfg(verus_keep_ghost)]
+use vstd::prelude::*;
+#[cfg(verus_keep_ghost)]
+pub mod verus_model;
+#[cfg(verus_keep_ghost)]
+use verus_model::*;
+
 // ──────────────────────────── JSON (minimal, std-only) ────────────────────────────
 #[derive(Clone, Debug)]
 #[cfg(not(creusot))] // OPEN, outside the Creusot proof scope (verification/creusot/SCOPE)
@@ -149,7 +162,9 @@ impl<'a> P<'a> {
     /// Parse an integer at the current position.
     ///
     /// # Errors
-    /// Returns an error for invalid integers or values outside the `i64` range.
+    /// Returns an error for invalid integers or values outside the `i64` range
+    /// (`-2^63 ..= 2^63-1`). The bound is normative (`spec/calculus.adoc`, "Machine
+    /// carrier"); the Idris2 reference parser enforces the same one.
     pub fn number(&mut self) -> Result<Json, String> {
         let start = self.i;
         if self.s[self.i] == b'-' {
@@ -170,7 +185,7 @@ impl<'a> P<'a> {
             .map_err(|_| "bad number: not valid UTF-8".to_string())?
             .parse::<i64>()
             .map(Json::Num)
-            .map_err(|_| "bad number".into())
+            .map_err(|_| "bad number: not an integer in the i64 range".into())
     }
     /// Parse an array after its opening bracket.
     ///
@@ -283,6 +298,7 @@ impl Json {
 // ──────────────────────────── grade algebra (mirror) ────────────────────────────
 #[derive(Clone, PartialEq)]
 #[cfg_attr(creusot, derive(DeepModel), DeepModelTy = "DeltaM")]
+#[cfg_attr(verus_keep_ghost, verus_verify)]
 pub enum Delta {
     Q(i64),
     Inf,
@@ -290,6 +306,7 @@ pub enum Delta {
 }
 #[derive(Clone, PartialEq)]
 #[cfg_attr(creusot, derive(DeepModel), DeepModelTy = "FateM")]
+#[cfg_attr(verus_keep_ghost, verus_verify)]
 pub enum Fate {
     Present,
     Atten(Delta),
@@ -299,6 +316,7 @@ pub enum Fate {
 }
 #[derive(Clone, PartialEq)]
 #[cfg_attr(creusot, derive(DeepModel), DeepModelTy = "Bond")]
+#[cfg_attr(verus_keep_ghost, verus_verify)]
 pub enum Bond {
     Intact,
     Withheld,
@@ -307,6 +325,7 @@ pub enum Bond {
 }
 #[derive(Clone, PartialEq)]
 #[cfg_attr(creusot, derive(DeepModel), DeepModelTy = "Merge")]
+#[cfg_attr(verus_keep_ghost, verus_verify)]
 pub enum Merge {
     Single,
     Fused,
@@ -315,6 +334,7 @@ pub enum Merge {
 
 // loss magnitude key: bigger = more loss = less retention
 #[cfg_attr(creusot, ensures(result.0@ == dtag(d.deep_model()) && result.1@ == dval(d.deep_model())))]
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures r.0 as int == dtag(delta_m(*d)) && r.1 as int == dval(delta_m(*d))))]
 #[must_use]
 pub fn dkey(d: &Delta) -> (u8, i64) {
     match d {
@@ -323,14 +343,27 @@ pub fn dkey(d: &Delta) -> (u8, i64) {
         Delta::Top => (2, 0),
     }
 }
-#[cfg_attr(creusot, requires(d_no_ovf(a.deep_model(), b.deep_model())))]
+/// Add two fidelity losses. `Top` absorbs `Inf`, which absorbs finite losses.
+///
+/// Finite addition SATURATES: a sum outside the `i64` range is `Inf`, never a
+/// wrapped value. `Inf` is the least element of the carrier above every finite
+/// loss, so on non-negative operands this is the image of exact addition on
+/// ℕ ∪ {∞, ⊤} under the map that sends every finite loss above `i64::MAX` to
+/// `Inf` (`creusot_spec.rs`: `sat_hom`, `sat_floor`). It can only lose retention,
+/// and it leaves every verdict against a representable floor unchanged
+/// (`spec/calculus.adoc`, "Machine carrier"). There is no overflow precondition
+/// and no panic.
 #[cfg_attr(creusot, ensures(result.deep_model() == dadd_m(a.deep_model(), b.deep_model())))]
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures delta_m(r) == dadd_m(delta_m(*a), delta_m(*b))))]
 #[must_use]
 pub fn dadd(a: &Delta, b: &Delta) -> Delta {
     match (a, b) {
         (Delta::Top, _) | (_, Delta::Top) => Delta::Top,
         (Delta::Inf, _) | (_, Delta::Inf) => Delta::Inf,
-        (Delta::Q(x), Delta::Q(y)) => Delta::Q(x + y),
+        (Delta::Q(x), Delta::Q(y)) => match x.checked_add(*y) {
+            Some(sum) => Delta::Q(sum),
+            None => Delta::Inf,
+        },
     }
 }
 // fate retention order: x ⊑ y (y retains at least as much as x).
@@ -341,6 +374,7 @@ pub fn dadd(a: &Delta, b: &Delta) -> Delta {
 /// Honest fates ascend from `Dropped` through `Predicated` and attenuation to
 /// `Present`; smaller attenuation retains more. `Falsified` compares only with itself.
 #[cfg_attr(creusot, ensures(result == fate_le_m(lo.deep_model(), hi.deep_model())))]
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures r == fate_le_m(fate_m(*lo), fate_m(*hi))))]
 #[must_use]
 pub fn fate_le(lo: &Fate, hi: &Fate) -> bool {
     use Fate::{Atten, Dropped, Falsified, Predicated, Present};
@@ -367,12 +401,11 @@ pub fn fate_le(lo: &Fate, hi: &Fate) -> bool {
 ///
 /// `Present` is the identity; `Falsified` absorbs either operand, followed by
 /// `Dropped` and then `Predicated`. For attenuation, `Top` absorbs `Inf`, which
-/// absorbs finite losses. Zero attenuation is not normalised here.
-///
-/// # Panics
-/// Panics if finite loss addition overflows with overflow checks enabled.
-#[cfg_attr(creusot, requires(f_no_ovf(a.deep_model(), b.deep_model())))]
+/// absorbs finite losses. Zero attenuation is not normalised here. Finite losses
+/// whose sum leaves the `i64` range saturate to `Inf` (see [`dadd`]); this
+/// function has no overflow precondition and cannot panic.
 #[cfg_attr(creusot, ensures(result.deep_model() == fate_compose_m(a.deep_model(), b.deep_model())))]
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures fate_m(r) == fate_compose_m(fate_m(*a), fate_m(*b))))]
 #[must_use]
 pub fn fate_compose(a: &Fate, b: &Fate) -> Fate {
     use Fate::{Atten, Dropped, Falsified, Predicated, Present};
@@ -387,6 +420,7 @@ pub fn fate_compose(a: &Fate, b: &Fate) -> Fate {
     }
 }
 #[cfg_attr(creusot, ensures(result.deep_model() == fate_meet_m(a.deep_model(), b.deep_model())))]
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures fate_m(r) == fate_meet_m(fate_m(*a), fate_m(*b))))]
 #[must_use]
 pub fn fate_meet(a: &Fate, b: &Fate) -> Fate {
     if fate_le(a, b) {
@@ -398,6 +432,7 @@ pub fn fate_meet(a: &Fate, b: &Fate) -> Fate {
     }
 }
 #[cfg_attr(creusot, ensures(result@ == brank(b.deep_model())))]
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures r as int == brank(*b)))]
 #[must_use]
 pub fn bond_rank(b: &Bond) -> i8 {
     match b {
@@ -408,6 +443,7 @@ pub fn bond_rank(b: &Bond) -> i8 {
     }
 }
 #[cfg_attr(creusot, ensures(result == bond_le_m(lo.deep_model(), hi.deep_model())))]
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures r == bond_le_m(*lo, *hi)))]
 #[must_use]
 pub fn bond_le(lo: &Bond, hi: &Bond) -> bool {
     if matches!(lo, Bond::Misbound) || matches!(hi, Bond::Misbound) {
@@ -416,6 +452,7 @@ pub fn bond_le(lo: &Bond, hi: &Bond) -> bool {
     bond_rank(lo) <= bond_rank(hi)
 }
 #[cfg_attr(creusot, ensures(result.deep_model() == bond_compose_m(a.deep_model(), b.deep_model())))]
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures r == bond_compose_m(*a, *b)))]
 #[must_use]
 pub fn bond_compose(a: &Bond, b: &Bond) -> Bond {
     if matches!(a, Bond::Misbound) || matches!(b, Bond::Misbound) {
@@ -428,11 +465,13 @@ pub fn bond_compose(a: &Bond, b: &Bond) -> Bond {
     }
 }
 #[cfg_attr(creusot, ensures(result.deep_model() == bond_compose_m(a.deep_model(), b.deep_model())))]
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures r == bond_compose_m(*a, *b)))]
 #[must_use]
 pub fn bond_meet(a: &Bond, b: &Bond) -> Bond {
     bond_compose(a, b)
 }
 #[cfg_attr(creusot, ensures(result@ == mrank(m.deep_model())))]
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures r as int == mrank(*m)))]
 #[must_use]
 pub fn merge_rank(m: &Merge) -> i8 {
     match m {
@@ -442,6 +481,7 @@ pub fn merge_rank(m: &Merge) -> i8 {
     }
 }
 #[cfg_attr(creusot, ensures(result == merge_le_m(lo.deep_model(), hi.deep_model())))]
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures r == merge_le_m(*lo, *hi)))]
 #[must_use]
 pub fn merge_le(lo: &Merge, hi: &Merge) -> bool {
     if matches!(lo, Merge::Conflated) || matches!(hi, Merge::Conflated) {
@@ -450,6 +490,7 @@ pub fn merge_le(lo: &Merge, hi: &Merge) -> bool {
     merge_rank(lo) <= merge_rank(hi)
 }
 #[cfg_attr(creusot, ensures(result.deep_model() == merge_compose_m(a.deep_model(), b.deep_model())))]
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures r == merge_compose_m(*a, *b)))]
 #[must_use]
 pub fn merge_compose(a: &Merge, b: &Merge) -> Merge {
     if matches!(a, Merge::Conflated) || matches!(b, Merge::Conflated) {
@@ -462,6 +503,7 @@ pub fn merge_compose(a: &Merge, b: &Merge) -> Merge {
     }
 }
 #[cfg_attr(creusot, ensures(result.deep_model() == merge_compose_m(a.deep_model(), b.deep_model())))]
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures r == merge_compose_m(*a, *b)))]
 #[must_use]
 pub fn merge_meet(a: &Merge, b: &Merge) -> Merge {
     merge_compose(a, b)
@@ -469,6 +511,7 @@ pub fn merge_meet(a: &Merge, b: &Merge) -> Merge {
 
 #[derive(Clone)]
 #[cfg_attr(creusot, derive(DeepModel), DeepModelTy = "GradeM")]
+#[cfg_attr(verus_keep_ghost, verus_verify)]
 pub struct Grade {
     pub q: Fate,
     pub b: Fate,
@@ -478,6 +521,7 @@ pub struct Grade {
     pub merge: Merge,
 }
 #[cfg_attr(creusot, ensures(result.deep_model() == eps_m()))]
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures grade_m(r) == eps_m()))]
 #[must_use]
 pub fn epsilon() -> Grade {
     Grade {
@@ -489,8 +533,8 @@ pub fn epsilon() -> Grade {
         merge: Merge::Single,
     }
 }
-#[cfg_attr(creusot, requires(g_no_ovf(a.deep_model(), b.deep_model())))]
 #[cfg_attr(creusot, ensures(result.deep_model() == grade_compose_m(a.deep_model(), b.deep_model())))]
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures grade_m(r) == grade_compose_m(grade_m(*a), grade_m(*b))))]
 #[must_use]
 pub fn grade_compose(a: &Grade, b: &Grade) -> Grade {
     Grade {
@@ -503,6 +547,7 @@ pub fn grade_compose(a: &Grade, b: &Grade) -> Grade {
     }
 }
 #[cfg_attr(creusot, ensures(result.deep_model() == grade_meet_m(a.deep_model(), b.deep_model())))]
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures grade_m(r) == grade_meet_m(grade_m(*a), grade_m(*b))))]
 #[must_use]
 pub fn grade_meet(a: &Grade, b: &Grade) -> Grade {
     Grade {
@@ -527,6 +572,7 @@ pub struct Node {
     pub kind: String,
     pub present: Vec<String>,
 }
+#[cfg_attr(verus_keep_ghost, verus_verify)]
 pub struct Floor {
     pub q: Option<Fate>,
     pub b: Option<Fate>,
@@ -989,6 +1035,7 @@ pub fn acc(edges: &[Edge], node: &str, fuel: usize, memo: &mut BTreeMap<String, 
     g
 }
 #[cfg_attr(creusot, ensures((result@.len() == 0) == floor_le_m(*fl, g.deep_model())))]
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures (r@.len() == 0) == floor_le_m(*fl, grade_m(*g))))]
 #[must_use]
 pub fn violations(fl: &Floor, g: &Grade) -> Vec<String> {
     let mut v = Vec::new();
@@ -1126,6 +1173,7 @@ pub fn check(doc: &Doc) -> (String, Option<(String, String)>) {
 /// traversal) can compare grades in-process instead of reimplementing the
 /// order and forking the semantics.
 #[cfg_attr(creusot, ensures(result == grade_le_m(lo.deep_model(), hi.deep_model())))]
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures r == grade_le_m(grade_m(*lo), grade_m(*hi))))]
 #[must_use]
 pub fn grade_le(lo: &Grade, hi: &Grade) -> bool {
     fate_le(&lo.q, &hi.q)
@@ -1209,6 +1257,98 @@ mod grade_le_tests {
             "floor 3 must NOT be met by loss 6"
         );
         assert!(grade_le(&loose, &residue), "floor 10 must be met by loss 6");
+    }
+}
+
+#[cfg(test)]
+mod dadd_saturation_tests {
+    use super::*;
+
+    const MAX: i64 = i64::MAX;
+
+    /// In range, finite addition is exact.
+    #[test]
+    fn exact_in_range() {
+        assert!(dadd(&Delta::Q(2), &Delta::Q(3)) == Delta::Q(5));
+        assert!(dadd(&Delta::Q(MAX - 1), &Delta::Q(1)) == Delta::Q(MAX));
+    }
+
+    /// Out of range, the sum is `Inf`: never a wrapped (negative) loss.
+    #[test]
+    fn saturates_to_inf() {
+        assert!(dadd(&Delta::Q(MAX), &Delta::Q(1)) == Delta::Inf);
+        assert!(dadd(&Delta::Q(MAX), &Delta::Q(MAX)) == Delta::Inf);
+        assert!(dadd(&Delta::Q(1), &Delta::Q(MAX)) == Delta::Inf);
+    }
+
+    /// `Top` still absorbs a saturated sum, and `Inf` still absorbs finite losses.
+    #[test]
+    fn absorption_survives_saturation() {
+        let sat = dadd(&Delta::Q(MAX), &Delta::Q(1));
+        assert!(dadd(&sat, &Delta::Top) == Delta::Top);
+        assert!(dadd(&sat, &Delta::Q(7)) == Delta::Inf);
+    }
+
+    /// L1 on non-negative losses, across the saturation boundary, both groupings.
+    #[test]
+    fn associative_across_the_boundary() {
+        let vals = [0, 1, 2, MAX / 2, MAX / 2 + 1, MAX - 1, MAX];
+        for &x in &vals {
+            for &y in &vals {
+                for &z in &vals {
+                    let (a, b, c) = (Delta::Q(x), Delta::Q(y), Delta::Q(z));
+                    assert!(
+                        dadd(&dadd(&a, &b), &c) == dadd(&a, &dadd(&b, &c)),
+                        "({x} + {y}) + {z}"
+                    );
+                    assert!(dadd(&a, &b) == dadd(&b, &a), "{x} + {y}");
+                }
+            }
+        }
+    }
+
+    /// L4 on non-negative losses: more loss in, at least as much loss out.
+    #[test]
+    fn monotone_across_the_boundary() {
+        let vals = [1, 2, MAX / 2, MAX / 2 + 1, MAX - 1, MAX];
+        for &x in &vals {
+            for &y in &vals {
+                for &z in &vals {
+                    let (a, b, c) = (
+                        Fate::Atten(Delta::Q(x)),
+                        Fate::Atten(Delta::Q(y)),
+                        Fate::Atten(Delta::Q(z)),
+                    );
+                    if fate_le(&a, &b) {
+                        assert!(fate_le(&fate_compose(&a, &c), &fate_compose(&b, &c)));
+                        assert!(fate_le(&fate_compose(&c, &a), &fate_compose(&c, &b)));
+                    }
+                }
+            }
+        }
+    }
+
+    /// The audit's wrong accept: a saturated loss fails every finite floor and
+    /// meets the floors `Atten(Inf)` and `Atten(Top)`, exactly as the true sum does.
+    #[test]
+    fn saturated_loss_against_floors() {
+        let g = fate_compose(&Fate::Atten(Delta::Q(MAX)), &Fate::Atten(Delta::Q(1)));
+        assert!(!fate_le(&Fate::Atten(Delta::Q(5)), &g));
+        assert!(!fate_le(&Fate::Atten(Delta::Q(MAX)), &g));
+        assert!(fate_le(&Fate::Atten(Delta::Inf), &g));
+        assert!(fate_le(&Fate::Atten(Delta::Top), &g));
+    }
+
+    /// The JSON integer bound: `i64::MAX` parses, one above is a parse fault.
+    #[test]
+    fn integer_literal_bound() {
+        assert!(matches!(
+            parse_json("9223372036854775807"),
+            Ok(Json::Num(MAX))
+        ));
+        assert!(parse_json("9223372036854775808").is_err());
+        assert!(parse_json("-9223372036854775808").is_ok());
+        assert!(parse_json("-9223372036854775809").is_err());
     }
 }
 

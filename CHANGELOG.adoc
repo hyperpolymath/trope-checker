@@ -10,6 +10,74 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
 
 ==== Added
 
+* *Verus gate for the Rust core (2026-12-08).*
++
+`verification/verus/` checks the Rust fast core with Verus, as PROOF-POLICY §1.2
+asks alongside Creusot. Contracts are `cfg_attr(verus_keep_ghost, ...)` lines in
+`src/rust/src/lib.rs`; the model and lemmas are in `src/rust/src/verus_model.rs`.
+`tropecheck-rs` still has no dependency and plain builds are unchanged. In
+scope: `dadd` equals the saturating model with no precondition and no unchecked
+addition, `fate_compose`, `grade_compose` and the other algebra functions equal
+their models, `violations` agrees with the floor order, L1 under non-negative
+losses, L4 for `dadd`, and the saturation lemmas (`sat_floor`, `sat_verdict` and
+the rest). Not attempted under Verus: the other laws Creusot proves. Open under
+both: `acc`, `check`, the decoder and the parser. Verus
+`release/0.2026.12.06.d8ac11a` and Z3 4.16.0 are pinned in
+`verification/verus/PINS` and built from source by `install.sh`. A local run on
+8 Dec 2026 verified 46 functions and refused all 6 planted false claims and all
+11 mutants. CI receipt: run 48019902768 of `verus.yml` (head 90f214f). Creusot plus Verus are not two
+independent witnesses.
+
+==== Fixed
+
+* *Rust core accepted documents it should reject: loss addition wrapped
+(2026-12-07).*
++
+`dadd` added two `i64` losses with `x + y`. Release builds have overflow checks
+off, so a sum above `i64::MAX` wrapped to a negative loss, the order ranked it as
+very high retention, and `tropecheck-rs` printed `p-sufficient`. Losses 2^63-1
+and 1 against floor 5 were accepted; the Idris2 reference rejected them. `dadd`
+now uses `checked_add` and returns `Inf` when the sum leaves the range. `Inf`,
+not `Top`: both are sound, and only `Inf` gives the verdict exact addition gives
+(`spec/calculus.adoc`, new section "Machine carrier and the integer bound").
+The release profile also sets `overflow-checks = true`, as a backstop only.
++
+The Creusot contract had a no-overflow precondition that was never discharged at
+`acc`. It is removed. The model now states exact addition and the saturation map
+and proves the map is a homomorphism that preserves every comparison with a
+representable floor. L1 is restated under non-negative losses. Controls: `c02`
+replaced, `c09` and `c10` added. Mutants: `m05` re-anchored, `m08` and `m09`
+added. Creusot was run by hand on this tree (76 files proved, 11 controls and 9
+mutants refused). CI receipt: run 47955043481 of `creusot.yml` (manual dispatch,
+head 4a06455, 8 Dec 2026), gate green. Verus was not run: the repository
+has no Verus harness.
+
+* *The two cores disagreed on integers above the i64 range (2026-12-07).*
++
+The Rust core rejected them when parsing; the Idris2 reference accepted them.
+The bound is now normative: every IR integer lies in the signed 64-bit range,
+and both cores return a validation fault outside it. The schema gains
+`maximum`. New negative class `tests/conformance/range-invalid/` holds the
+boundary case 2^63, which a JSON Schema validator working in doubles cannot
+reject.
+
+* *The Idris2 reference did not answer on large losses (2026-12-07).*
++
+`Data.Nat.lte` recurses once per unit, so comparing a floor and a loss that are
+both near 2^63 took about 2^63 steps. `dLte` now compares finite losses with
+`lteN`, defined through `compareNat`, which the compiler runs as one integer
+comparison. The Nat lemmas are restated on `lteN`, and `lteNIsLte` proves it
+equal to `Data.Nat.lte`. No `%transform` rule is used. The compiler behaviour
+is an assumption about cost; it is recorded in `docs/status/PROOF-STATUS.adoc`.
+
+* *Conformance (2026-12-07).* Five new cases (`overflow-max-plus-one`,
+`overflow-max-plus-max`, `overflow-floor-at-max`, `overflow-floor-inf`,
+`no-overflow-at-max`), one new schema-invalid fixture and two range-invalid
+fixtures. Both binaries pass all 40 checks with the same verdicts and witnesses.
+The unfixed Rust build fails three of the five new cases.
+
+==== Added
+
 * *Aspect scan reads Rust; Rocq audit refuses any Admitted (2026-12-07).*
 +
 `tests/aspect_tests.sh` exited non-zero on `main`: the comment stripper read the

@@ -16,14 +16,14 @@ import Trope.Coords
 %default total
 
 -- ── Nat Boolean lte: reflexive (in Fidelity) + transitive ──────────────────
-lteTransB : (a, b, c : Nat) -> lte a b = True -> lte b c = True -> lte a c = True
-lteTransB Z _ _ _ _ = Refl
+lteTransB : (a, b, c : Nat) -> lteN a b = True -> lteN b c = True -> lteN a c = True
+lteTransB Z _ c _ _ = lteNZero c
 lteTransB (S _) Z _ p _ = absurd p
 lteTransB (S _) (S _) Z _ q = absurd q
 lteTransB (S a) (S b) (S c) p q = lteTransB a b c p q
 
 -- ── Delta (fidelity) transitivity ──────────────────────────────────────────
--- dLte (Q a)(Q b) = lte b a, etc. Unknown is bottom; Total below finite.
+-- dLte (Q a)(Q b) = lteN b a, etc. Unknown is bottom; Total below finite.
 export
 dLteTrans : (a, b, c : Delta) -> dLte a b = True -> dLte b c = True -> dLte a c = True
 dLteTrans Unknown _ _ _ _ = Refl

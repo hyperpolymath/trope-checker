@@ -10,6 +10,11 @@ axiom behind their claimed lemmas. Spec v0.2 is the normative document; what is 
 what is open: `docs/status/PROOF-STATUS.adoc`, `AFFIRMATION.adoc`,
 `spec/calculus.adoc §10`.
 
+The Rust fast core no longer wraps on loss addition (8 Dec 2026, #135): `dadd`
+saturates to `Inf`, both cores reject integers outside the signed 64-bit range,
+and the core is checked by Creusot and by Verus on a stated scope. Handover
+note: `docs/handover/2026-12-08-dadd-overflow-fix.adoc`.
+
 == Shipped (v0.1)
 
 * [x] Normative calculus (`spec/calculus.adoc`) + Trope IR spec + JSON Schema (the trust boundary).
@@ -48,4 +53,8 @@ Theorem B Target 3 and conservative grade soundness.
 * Full Haec compiler / codegen / runtime (the `haec` repo).
 * Rust fast-core hardening (fuzzing, perf); it already agrees with the Idris2 reference over
   the conformance corpus (`just trope-rust`).
+* Rust fast core: bring `acc`, `check`, the decoder and the parser inside a verifier's
+  scope, and lift the per-operation saturation lemmas over the fold in `acc`. Open under
+  both Creusot and Verus.
+* Decide the IR integer bound against I-JSON (2^63-1 is not JCS-representable).
 * Filing the panic-attack signed-suppression proposal (`docs/proposals/`) upstream.

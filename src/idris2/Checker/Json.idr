@@ -45,13 +45,29 @@ parseStr = go []
 isDigit' : Char -> Bool
 isDigit' c = c >= '0' && c <= '9'
 
+||| The IR integer bound (spec/calculus.adoc, "Machine carrier"): every integer
+||| literal lies in the signed 64-bit range. The Rust fast core holds finite
+||| losses in an `i64` and rejects anything outside it at parse time; this parser
+||| rejects exactly the same literals, so the two checkers agree on which
+||| documents are well-formed. (`Integer` is unbounded, so without this check the
+||| reference accepted documents the fast core refused.)
+maxIrInt : Integer
+maxIrInt = 9223372036854775807
+
+minIrInt : Integer
+minIrInt = -9223372036854775808
+
 parseNum : List Char -> Either String (Integer, List Char)
 parseNum cs =
   let (neg, rest) = case cs of ('-' :: r) => (True, r); _ => (False, cs)
       (ds, rest2) = span isDigit' rest
   in case ds of
        [] => Left "expected number"
-       _  => Right (let n = cast {to=Integer} (pack ds) in if neg then negate n else n, rest2)
+       _  => let n = cast {to=Integer} (pack ds)
+                 v = if neg then negate n else n
+             in if v > maxIrInt || v < minIrInt
+                  then Left "bad number: not an integer in the i64 range"
+                  else Right (v, rest2)
 
 mutual
   parseValue : List Char -> Either String (JValue, List Char)

@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: CC-BY-SA-4.0
+// Copyright (c) Jonathan D.A. Jewell <j.d.a.jewell@open.ac.uk>
+= Handover: the `dadd` overflow fix (8 Dec 2026)
+:toc: preamble
+
+State of pull request #135 when work paused on 8 Dec 2026. Work resumes the
+following week. `docs/status/PROOF-STATUS.adoc` and `CHANGELOG.adoc` are the
+record; where this note disagrees with them, they win.
+
+== What the defect was
+
+`dadd` in `src/rust/src/lib.rs` added two `i64` losses with `x + y`. Release
+builds had overflow checks off, so `Q(i64::MAX) + Q(1)` wrapped to a negative
+loss. `fate_le` ranks a negative loss as very high retention, and the checker
+returned `p-sufficient`. The Creusot contract carried a no-overflow
+precondition that was never discharged at the caller `acc`, which is outside
+the Creusot build. The Idris2 reference uses `Nat` and disagreed.
+
+== What changed
+
+* `dadd` uses `checked_add` and returns `Inf` when the sum leaves the `i64`
+  range. The precondition is gone from `dadd`, `fate_compose` and
+  `grade_compose`. `overflow-checks = true` is set in the release profile as a
+  backstop only.
+* `Inf` and not `Top`: both are sound, and only `Inf` gives the verdict that
+  exact addition gives against every floor the machine can hold. The reason is
+  in `spec/calculus.adoc`, "Machine carrier and the integer bound".
+* Both cores reject an IR integer outside the signed 64-bit range at parse
+  (exit 2). Owner decision, 7 Dec 2026: the bound stays at i64.
+* L1 (associativity) is now stated on non-negative losses. It is false with a
+  negative loss once addition saturates.
+* The Idris2 order on finite losses is `lteN`, defined through `compareNat`,
+  because `Data.Nat.lte` took about 2^63 steps near the bound. Owner decision,
+  7 Dec 2026: redefine `dLte`, no `%transform` rule.
+* Conformance: five new cases and a `range-invalid` fixture class.
+* `.github/workflows/actions.lock` had lost its entry for `creusot.yml`, so that
+  workflow failed at startup on every pull request. The entry was restored by
+  hand.
+* A Verus gate (`verification/verus/`, `verus.yml`) was added to the same branch
+  by #137 and #138.
+
+== What ran, and where
+
+On head b259448, pull-request runs of 8 Dec 2026:
+
+[cols="2,1,3",options="header"]
+|===
+| Check | Result | Run
+| Creusot gate (`creusot.yml`) | pass | 48045303068
+| Verus gate (`verus.yml`) | pass | 48045303332
+| Conformance and verified core (`trope-check.yml`) | pass | 48045303124
+| Agda, Rocq, Lean legs (`proofs.yml`) | pass | 48045303220
+| Hypatia scan (`fork-governance.yml`) | no result | The scanner ends in a segmentation fault (exit 139) before it writes findings. It passed on 5c95ba2 and has crashed on every head since #137.
+|===
+
+Not proved by either verifier: that the fold in `acc` computes the saturation
+of the exact grade for a whole document. The lemmas are per operation. `acc`,
+`check`, the decoder and the parser have no contract.
+
+Creusot plus Verus are not two independent witnesses (PROOF-POLICY §1.2).
+
+== What the owner has to do
+
+. Dismiss CodeRabbit's "changes requested" review on #135, or approve the pull
+  request. The bot withdrew its finding, and the review still blocks the merge.
+. Report the Hypatia segmentation fault to the scanner's repository. The
+  trigger is among the files #137 added and has not been isolated.
+. Regenerate `.github/workflows/actions.lock` with `gh actions-lock`. The
+  `creusot.yml` entry is the tool's earlier output, restored by hand.
+. After the merge, move the pins in vocarium (`tests/e2e/invoke_slice.sh`, pin
+  `0dceab68`) and hermeneia (`.github/workflows/slice.yml`). Until then both
+  keep the wrapping `dadd`.
+
+== Open, for next week
+
+* Lift the saturation lemmas over `acc` (needs `acc` inside a verifier's
+  scope; `BTreeMap` has no Creusot specs at v0.15.0).
+* The i64 bound sits above the I-JSON interoperable range. Fixtures holding
+  2^63-1 cannot be JCS-canonical. This is an estate question for the JSON
+  policy, not only for this repository.
+* The Idris2 reference relies on the pinned compiler running `compareNat` as
+  one integer comparison (v0.8.0 `natHack`). It is a cost assumption; a
+  compiler that dropped it would hang the conformance run.
+* RSR advisory gaps reported by the governance run: no `rsr-profile`, `anchor`
+  or `manifest` clause in the deed, no `.machine_readable/descriptiles/`, no
+  `.tool-versions`. Upkeep work for a cheaper model.
+* The wiki pages in `wiki/` are staged and not published.

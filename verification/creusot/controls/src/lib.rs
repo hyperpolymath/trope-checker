@@ -23,9 +23,12 @@ pub fn c01() -> Fate {
     fate_compose(&Fate::Dropped, &Fate::Falsified)
 }
 
-/// c02: calling dadd with no overflow precondition (owner ruling 1: overflow is
-/// a precondition proved at callers). Creusot must fail dadd's precondition.
-#[cfg(feature = "c02_dadd_without_overflow_precondition")]
+/// c02: dadd is exact on every pair of finite losses. False since dadd saturates:
+/// Q(i64::MAX) + Q(1) is Inf, not Q(i64::MAX + 1). (Before the saturation fix this
+/// slot held "dadd called without its overflow precondition"; that precondition
+/// no longer exists.)
+#[cfg(feature = "c02_dadd_never_saturates")]
+#[ensures(result.deep_model() == dadd_x(a.deep_model(), b.deep_model()))]
 pub fn c02(a: &Delta, b: &Delta) -> Delta {
     dadd(a, b)
 }
@@ -73,3 +76,36 @@ pub fn c07(a: GradeM, b: GradeM) {}
 pub fn c08(fl: &Floor, g: &Grade) -> Vec<String> {
     violations(fl, g)
 }
+
+/// c09: L1 for saturating addition with no non-negativity precondition. False:
+/// (MAX + 1) + (-1) = Inf, but MAX + (1 + (-1)) = MAX.
+#[cfg(feature = "c09_l1_dadd_without_nonneg")]
+#[logic]
+#[ensures(dadd_m(dadd_m(a, b), c) == dadd_m(a, dadd_m(b, c)))]
+pub fn c09(a: DeltaM, b: DeltaM, c: DeltaM) {}
+
+/// Saturation to `Top` instead of `Inf` (the rejected design).
+#[cfg(feature = "c10_saturate_to_top_preserves_floors")]
+#[logic(open)]
+pub fn dsat_top(d: DeltaM) -> DeltaM {
+    match d {
+        DeltaM::Q(n) => {
+            if in_i64(n) {
+                DeltaM::Q(n)
+            } else {
+                DeltaM::Top
+            }
+        }
+        DeltaM::Inf => DeltaM::Inf,
+        DeltaM::Top => DeltaM::Top,
+    }
+}
+
+/// c10: saturating to `Top` preserves every verdict. False: a finite loss above
+/// i64::MAX meets the floor `Inf`, and `Top` does not. This is why dadd saturates
+/// to `Inf` (creusot_spec.rs, `sat_floor`).
+#[cfg(feature = "c10_saturate_to_top_preserves_floors")]
+#[logic]
+#[requires(nonneg_d(g) && repr_d(t))]
+#[ensures(dle_m(t, dsat_top(g)) == dle_m(t, g))]
+pub fn c10(t: DeltaM, g: DeltaM) {}

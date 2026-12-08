@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MPL-2.0
+# Verus toolchain pins. install.sh, run.sh and .github/workflows/verus.yml read
+# this file. Both tools are built from source at a pinned commit; no prebuilt
+# binary is downloaded.
+#
+# VERUS_TAG is the weekly point release (INSTALL.md at the tag recommends these
+# over the rolling ones). RUST_TOOLCHAIN is the channel in rust-toolchain.toml at
+# that commit, and Z3 is the version source/tools/get-z3.sh names there;
+# install.sh fails if either no longer matches. Z3_SHA is the commit the upstream
+# tag z3-4.16.0 resolves to.
+VERUS_REPO=https://github.com/verus-lang/verus
+VERUS_TAG=release/0.2026.12.06.d8ac11a
+VERUS_SHA=d8ac11accc6e2977d3f2b528d81cca437b47f18f
+RUST_TOOLCHAIN=1.100.1
+Z3_REPO=https://github.com/Z3Prover/z3
+Z3=4.16.0
+Z3_TAG=z3-4.16.0
+Z3_SHA=ddb49568d3520e99799e364fb22f35fc67d887b1

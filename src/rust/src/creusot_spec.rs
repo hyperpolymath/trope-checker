@@ -8,7 +8,9 @@
 //
 // Layout:
 //   1. The model types. `Delta` and `Fate` carry an `i64`, so their deep model is a
-//      mirror type over the unbounded `Int`. `Bond` and `Merge` are their own model.
+//      mirror type over the unbounded `Int`. (The model type is wider than the
+//      machine carrier on purpose: it also states the exact specification carrier.)
+//      `Bond` and `Merge` are their own model.
 //   2. Transcriptions of the Rust functions (`*_m`). Each program function in lib.rs
 //      carries `ensures(result.deep_model() == f_m(..))`, so Creusot proves the Rust
 //      code equal to the transcription.
@@ -17,6 +19,9 @@
 //   4. The laws, as lemmas over the transcriptions: L1, L2, L3, L4, L5, L6, A2,
 //      preorder, honest closure, wf preservation, meet as glb on the honest
 //      fragment, and the honest correspondence with Agda.
+//   5. Saturation. `dadd` saturates to `Inf` outside the i64 range. The lemmas
+//      relate it to exact addition on ℕ ∪ {∞, ⊤}: homomorphism, monotonicity and
+//      verdict preservation against every floor the machine can hold.
 //
 // Divergence carried here, not fixed (hub ruling, 19 Nov): Agda and Idris2 put each
 // deceptive bottom (Falsified, Misbound, Conflated) at the BOTTOM of the order. The
@@ -84,9 +89,45 @@ pub fn dle_m(a: DeltaM, b: DeltaM) -> bool {
     dtag(a) > dtag(b) || (dtag(a) == dtag(b) && dval(a) >= dval(b))
 }
 
-/// `dadd`, over unbounded integers.
+/// A finite loss the machine carrier can hold: an integer in the `i64` range.
+#[logic(open)]
+pub fn in_i64(n: Int) -> bool {
+    pearlite! { i64::MIN@ <= n && n <= i64::MAX@ }
+}
+
+/// `dadd`, as shipped: SATURATING. A finite sum outside the `i64` range is `Inf`.
+///
+/// This supersedes owner ruling (1) ("i64 overflow is a precondition proved at
+/// callers"). The precondition was never discharged at the one caller that
+/// matters, `acc`, which is outside the Creusot build, so release builds wrapped
+/// (audit, Dec 2026). `dadd` is now total: no precondition, no wrap, no panic.
 #[logic(open)]
 pub fn dadd_m(a: DeltaM, b: DeltaM) -> DeltaM {
+    match a {
+        DeltaM::Top => DeltaM::Top,
+        DeltaM::Inf => match b {
+            DeltaM::Top => DeltaM::Top,
+            _ => DeltaM::Inf,
+        },
+        DeltaM::Q(x) => match b {
+            DeltaM::Top => DeltaM::Top,
+            DeltaM::Inf => DeltaM::Inf,
+            DeltaM::Q(y) => {
+                if in_i64(x + y) {
+                    DeltaM::Q(x + y)
+                } else {
+                    DeltaM::Inf
+                }
+            }
+        },
+    }
+}
+
+/// EXACT addition on the specification carrier ℕ ∪ {∞, ⊤} (`spec/calculus.adoc`
+/// §3, the Idris2 reference `Trope.Fidelity`). No program computes this: it is
+/// the reference that the saturation lemmas (section 5) compare `dadd_m` against.
+#[logic(open)]
+pub fn dadd_x(a: DeltaM, b: DeltaM) -> DeltaM {
     match a {
         DeltaM::Top => DeltaM::Top,
         DeltaM::Inf => match b {
@@ -101,35 +142,39 @@ pub fn dadd_m(a: DeltaM, b: DeltaM) -> DeltaM {
     }
 }
 
-/// Owner ruling (1): i64 overflow is a precondition proved at callers, never a
-/// wrapping behaviour. This is that precondition for `dadd`.
+/// The saturation map from the specification carrier onto the machine carrier:
+/// every finite loss outside the `i64` range goes to `Inf`.
 #[logic(open)]
-pub fn d_no_ovf(a: DeltaM, b: DeltaM) -> bool {
-    match a {
-        DeltaM::Q(x) => match b {
-            DeltaM::Q(y) => pearlite! { i64::MIN@ <= x + y && x + y <= i64::MAX@ },
-            _ => true,
-        },
+pub fn dsat(d: DeltaM) -> DeltaM {
+    match d {
+        DeltaM::Q(n) => {
+            if in_i64(n) {
+                DeltaM::Q(n)
+            } else {
+                DeltaM::Inf
+            }
+        }
+        DeltaM::Inf => DeltaM::Inf,
+        DeltaM::Top => DeltaM::Top,
+    }
+}
+
+/// A non-negative loss (the decoder admits only `n >= 0`).
+#[logic(open)]
+pub fn nonneg_d(d: DeltaM) -> bool {
+    match d {
+        DeltaM::Q(n) => n >= 0,
         _ => true,
     }
 }
 
-/// The overflow precondition lifted to `fate_compose` (only Atten·Atten adds).
+/// A loss the machine carrier holds exactly: `Inf`, `Top`, or a finite loss in range.
 #[logic(open)]
-pub fn f_no_ovf(a: FateM, b: FateM) -> bool {
-    match a {
-        FateM::Atten(d1) => match b {
-            FateM::Atten(d2) => d_no_ovf(d1, d2),
-            _ => true,
-        },
+pub fn repr_d(d: DeltaM) -> bool {
+    match d {
+        DeltaM::Q(n) => in_i64(n),
         _ => true,
     }
-}
-
-/// The overflow precondition lifted to `grade_compose`.
-#[logic(open)]
-pub fn g_no_ovf(a: GradeM, b: GradeM) -> bool {
-    f_no_ovf(a.q, b.q) && f_no_ovf(a.b, b.b) && f_no_ovf(a.c, b.c) && f_no_ovf(a.r, b.r)
 }
 
 /// `fate_le`, clause by clause.
@@ -367,6 +412,12 @@ pub fn nonneg_f(f: FateM) -> bool {
     }
 }
 
+/// Non-negative losses on every fate coordinate.
+#[logic(open)]
+pub fn nonneg_g(g: GradeM) -> bool {
+    nonneg_f(g.q) && nonneg_f(g.b) && nonneg_f(g.c) && nonneg_f(g.r)
+}
+
 /// A3 normal form: `Atten(Q 0)` never occurs (the decoder rewrites it to `Present`).
 #[logic(open)]
 pub fn normal_f(f: FateM) -> bool {
@@ -445,12 +496,18 @@ pub fn agda_merge_le(a: Merge, b: Merge) -> bool {
 // Each lemma is a logic function whose contract is the law. Bodies are empty
 // unless a case split is needed to guide the solvers.
 
-// L1 associativity.
+// L1 associativity, under non-negative losses.
+// (Non-negativity is needed once addition saturates: (MAX + 1) + (-1) = Inf, but
+// MAX + (1 + (-1)) = MAX. On non-negative losses a partial sum leaves the range
+// only if the total does, so both groupings saturate together. Control c09 plants
+// the unrestricted law and must be refused.)
 #[logic(open)]
+#[requires(nonneg_d(a) && nonneg_d(b) && nonneg_d(c))]
 #[ensures(dadd_m(dadd_m(a, b), c) == dadd_m(a, dadd_m(b, c)))]
 pub fn l1_dadd_assoc(a: DeltaM, b: DeltaM, c: DeltaM) {}
 
 #[logic(open)]
+#[requires(nonneg_f(a) && nonneg_f(b) && nonneg_f(c))]
 #[ensures(fate_compose_m(fate_compose_m(a, b), c) == fate_compose_m(a, fate_compose_m(b, c)))]
 pub fn l1_fate_assoc(a: FateM, b: FateM, c: FateM) {
     match a {
@@ -474,6 +531,7 @@ pub fn l1_bond_assoc(a: Bond, b: Bond, c: Bond) {}
 pub fn l1_merge_assoc(a: Merge, b: Merge, c: Merge) {}
 
 #[logic(open)]
+#[requires(nonneg_g(a) && nonneg_g(b) && nonneg_g(c))]
 #[ensures(grade_compose_m(grade_compose_m(a, b), c) == grade_compose_m(a, grade_compose_m(b, c)))]
 pub fn l1_grade_assoc(a: GradeM, b: GradeM, c: GradeM) {
     l1_fate_assoc(a.q, b.q, c.q);
@@ -795,6 +853,214 @@ pub fn verdict_sound(fl: Floor, g: GradeM, rho: GradeM) {
     }
     match fl.merge {
         Some(d) => merge_trans(d, g.merge, rho.merge),
+        None => (),
+    }
+}
+
+// ───────── 5. saturation: the machine carrier against the exact carrier ─────────
+// The specification carrier is ℕ ∪ {∞, ⊤} with exact addition (`dadd_x`). The
+// machine carrier holds finite losses in the i64 range and saturates to `Inf`
+// (`dadd_m`). `dsat` maps the first onto the second. On non-negative losses it is
+// a homomorphism for composition and for meet, it is monotone, and it does not
+// change the outcome of comparing against any floor the machine can hold. So a
+// verdict computed with saturating addition is the verdict exact addition gives.
+//
+// Why `Inf` and not `Top`: `sat_floor` fails for `Top`. The exact sum of two
+// finite losses is finite, so it meets the floor `Atten(Inf)`; `Atten(Top)` does
+// not. Control c10 plants the `Top` variant and must be refused.
+//
+// Scope, stated plainly: these are per-operation lemmas on the model. The fold
+// that `acc` performs over the producer graph is OPEN (not translated), so the
+// lifting of these lemmas to a whole document is argued in spec/calculus.adoc
+// and tested by the conformance corpus, not proved here.
+
+/// `dsat` fixes every loss the machine carrier holds.
+#[logic(open)]
+#[requires(repr_d(d))]
+#[ensures(dsat(d) == d)]
+pub fn sat_id(d: DeltaM) {}
+
+/// Saturation is a homomorphism: saturating the exact sum is the shipped sum of
+/// the saturated operands.
+#[logic(open)]
+#[requires(nonneg_d(a) && nonneg_d(b))]
+#[ensures(dsat(dadd_x(a, b)) == dadd_m(dsat(a), dsat(b)))]
+pub fn sat_hom(a: DeltaM, b: DeltaM) {}
+
+/// On machine values the shipped sum is the saturation of the exact sum.
+#[logic(open)]
+#[requires(nonneg_d(a) && nonneg_d(b) && repr_d(a) && repr_d(b))]
+#[ensures(dadd_m(a, b) == dsat(dadd_x(a, b)))]
+pub fn sat_dadd(a: DeltaM, b: DeltaM) {}
+
+/// Saturation is monotone in the retention order.
+#[logic(open)]
+#[requires(nonneg_d(a) && nonneg_d(b))]
+#[requires(dle_m(a, b))]
+#[ensures(dle_m(dsat(a), dsat(b)))]
+pub fn sat_mono(a: DeltaM, b: DeltaM) {}
+
+/// Saturation never over-retains: the saturated loss is at least the exact loss.
+#[logic(open)]
+#[requires(nonneg_d(g))]
+#[ensures(dle_m(dsat(g), g))]
+pub fn sat_sound(g: DeltaM) {}
+
+/// A floor the machine can hold is met by the saturated loss iff it is met by
+/// the exact loss.
+#[logic(open)]
+#[requires(nonneg_d(g) && repr_d(t))]
+#[ensures(dle_m(t, dsat(g)) == dle_m(t, g))]
+pub fn sat_floor(t: DeltaM, g: DeltaM) {}
+
+/// `dsat` lifted to fates.
+#[logic(open)]
+pub fn fsat(f: FateM) -> FateM {
+    match f {
+        FateM::Atten(d) => FateM::Atten(dsat(d)),
+        FateM::Present => FateM::Present,
+        FateM::Predicated => FateM::Predicated,
+        FateM::Dropped => FateM::Dropped,
+        FateM::Falsified => FateM::Falsified,
+    }
+}
+
+/// A fate the machine carrier holds exactly.
+#[logic(open)]
+pub fn repr_f(f: FateM) -> bool {
+    match f {
+        FateM::Atten(d) => repr_d(d),
+        _ => true,
+    }
+}
+
+/// The specification's `▷` on fates: `fate_compose_m` with EXACT loss addition.
+/// The two differ only where two attenuations meet, the one clause that adds.
+#[logic(open)]
+pub fn fate_compose_x(a: FateM, b: FateM) -> FateM {
+    match a {
+        FateM::Atten(d1) => match b {
+            FateM::Atten(d2) => FateM::Atten(dadd_x(d1, d2)),
+            _ => fate_compose_m(a, b),
+        },
+        _ => fate_compose_m(a, b),
+    }
+}
+
+/// Composition commutes with saturation.
+#[logic(open)]
+#[requires(nonneg_f(a) && nonneg_f(b))]
+#[ensures(fsat(fate_compose_x(a, b)) == fate_compose_m(fsat(a), fsat(b)))]
+pub fn sat_fate_hom(a: FateM, b: FateM) {
+    match a {
+        FateM::Atten(x) => match b {
+            FateM::Atten(y) => sat_hom(x, y),
+            _ => (),
+        },
+        _ => (),
+    }
+}
+
+/// Meet commutes with saturation.
+#[logic(open)]
+#[requires(nonneg_f(a) && nonneg_f(b))]
+#[ensures(fsat(fate_meet_m(a, b)) == fate_meet_m(fsat(a), fsat(b)))]
+pub fn sat_fate_meet(a: FateM, b: FateM) {}
+
+/// A floor the machine can hold is met by the saturated fate iff it is met by
+/// the exact fate.
+#[logic(open)]
+#[requires(nonneg_f(g) && repr_f(t))]
+#[ensures(fate_le_m(t, fsat(g)) == fate_le_m(t, g))]
+pub fn sat_fate_floor(t: FateM, g: FateM) {
+    match t {
+        FateM::Atten(x) => match g {
+            FateM::Atten(y) => sat_floor(x, y),
+            _ => (),
+        },
+        _ => (),
+    }
+}
+
+/// `fsat` lifted to grades. Bond and merge carry no numbers.
+#[logic(open)]
+pub fn gsat(g: GradeM) -> GradeM {
+    GradeM {
+        q: fsat(g.q),
+        b: fsat(g.b),
+        c: fsat(g.c),
+        r: fsat(g.r),
+        bond: g.bond,
+        merge: g.merge,
+    }
+}
+
+/// `grade_compose_m` with exact loss addition.
+#[logic(open)]
+pub fn grade_compose_x(a: GradeM, b: GradeM) -> GradeM {
+    GradeM {
+        q: fate_compose_x(a.q, b.q),
+        b: fate_compose_x(a.b, b.b),
+        c: fate_compose_x(a.c, b.c),
+        r: fate_compose_x(a.r, b.r),
+        bond: bond_compose_m(a.bond, b.bond),
+        merge: merge_compose_m(a.merge, b.merge),
+    }
+}
+
+/// Grade composition commutes with saturation.
+#[logic(open)]
+#[requires(nonneg_g(a) && nonneg_g(b))]
+#[ensures(gsat(grade_compose_x(a, b)) == grade_compose_m(gsat(a), gsat(b)))]
+pub fn sat_grade_hom(a: GradeM, b: GradeM) {
+    sat_fate_hom(a.q, b.q);
+    sat_fate_hom(a.b, b.b);
+    sat_fate_hom(a.c, b.c);
+    sat_fate_hom(a.r, b.r);
+}
+
+/// Grade meet commutes with saturation.
+#[logic(open)]
+#[requires(nonneg_g(a) && nonneg_g(b))]
+#[ensures(gsat(grade_meet_m(a, b)) == grade_meet_m(gsat(a), gsat(b)))]
+pub fn sat_grade_meet(a: GradeM, b: GradeM) {
+    sat_fate_meet(a.q, b.q);
+    sat_fate_meet(a.b, b.b);
+    sat_fate_meet(a.c, b.c);
+    sat_fate_meet(a.r, b.r);
+}
+
+/// Every fate coordinate a floor sets is one the machine carrier holds.
+#[logic(open)]
+pub fn repr_opt(fl: Option<Fate>) -> bool {
+    match fl {
+        None => true,
+        Some(d) => repr_f(d.deep_model()),
+    }
+}
+
+/// Verdict preservation: a floor is met by the saturated grade iff it is met by
+/// the exact grade. The floor is a program value, so its finite losses are `i64`s;
+/// `repr_opt` states that range explicitly rather than leaving it to the solvers.
+#[logic(open)]
+#[requires(nonneg_g(g))]
+#[requires(repr_opt(fl.q) && repr_opt(fl.b) && repr_opt(fl.c) && repr_opt(fl.r))]
+#[ensures(floor_le_m(fl, gsat(g)) == floor_le_m(fl, g))]
+pub fn sat_verdict(fl: Floor, g: GradeM) {
+    match fl.q {
+        Some(d) => sat_fate_floor(d.deep_model(), g.q),
+        None => (),
+    }
+    match fl.b {
+        Some(d) => sat_fate_floor(d.deep_model(), g.b),
+        None => (),
+    }
+    match fl.c {
+        Some(d) => sat_fate_floor(d.deep_model(), g.c),
+        None => (),
+    }
+    match fl.r {
+        Some(d) => sat_fate_floor(d.deep_model(), g.r),
         None => (),
     }
 }

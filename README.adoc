@@ -201,7 +201,10 @@ full grade soundness — plus O2 (per producer), O3, O5's mechanisation, O6 and
 O1-coord, all listed in `spec/calculus.adoc §10` with their status. Ground truth:
 `AFFIRMATION.adoc`; the proved-vs-open table: `docs/status/PROOF-STATUS.adoc`. The
 Rust fast core in `src/rust/` (dependency-free) agrees with the Idris2 reference
-over the conformance corpus.
+over the conformance corpus. Its loss addition saturates to `Inf` outside the
+signed 64-bit range and cannot wrap; Creusot and Verus check it on the scope stated
+in `docs/status/PROOF-STATUS.adoc`, which does not include `acc`, `check`, the
+decoder or the parser.
 
 == Licence
 

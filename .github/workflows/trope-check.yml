@@ -40,6 +40,7 @@ jobs:
         run: |
           for f in tests/conformance/fixtures/*.ir.json \
                    tests/conformance/schema-invalid/*.json \
+                   tests/conformance/range-invalid/*.json \
                    schemas/trope-ir.schema.json tests/conformance/cases.json; do
             jq -e . "$f" >/dev/null || { echo "malformed JSON: $f"; exit 1; }
           done

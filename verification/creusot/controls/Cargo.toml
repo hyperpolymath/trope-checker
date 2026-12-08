@@ -19,13 +19,15 @@ tropecheck-creusot = { path = ".." }
 [features]
 c00_false = []
 c01_pre_a1_drop_absorbs_lie = []
-c02_dadd_without_overflow_precondition = []
+c02_dadd_never_saturates = []
 c03_meet_lower_bound_off_honest = []
 c04_predicated_le_dropped = []
 c05_agda_correspondence_everywhere = []
 c06_l4_without_nonneg = []
 c07_meet_lower_bound_grade_off_honest = []
 c08_violations_empty_always = []
+c09_l1_dadd_without_nonneg = []
+c10_saturate_to_top_preserves_floors = []
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }

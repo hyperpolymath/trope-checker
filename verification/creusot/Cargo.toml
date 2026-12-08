@@ -26,6 +26,6 @@ path = "../../src/rust/src/lib.rs"
 creusot-std = "=0.15.0"
 
 [lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)', 'cfg(verus_keep_ghost)'] }
 
 [workspace]

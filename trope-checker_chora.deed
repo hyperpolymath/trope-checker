@@ -43,7 +43,10 @@
             (history
               (entry :phase active
                      :since "2026-06-22"
-                     :note  "alpha: schema, executable Idris2 checker and conformance suite green before the account billing block; verified core with no axioms behind its claimed lemmas; CO-1 (operational model for fix/routing) and grade soundness are the named open problems in docs/status/PROOF-STATUS.adoc. The retired STATE.a2ml carried the template's own values (95, maintenance) and is not used here.")))
+                     :note  "alpha: schema, executable Idris2 checker and conformance suite green before the account billing block; verified core with no axioms behind its claimed lemmas; CO-1 (operational model for fix/routing) and grade soundness are the named open problems in docs/status/PROOF-STATUS.adoc. The retired STATE.a2ml carried the template's own values (95, maintenance) and is not used here.")
+              (entry :phase active
+                     :since "2026-12-08"
+                     :note  "alpha: Rust fast-core loss addition saturates to Inf and cannot wrap (pull request 135); IR integers bounded to the signed 64-bit range in both cores; Rust core checked by Creusot and by Verus on the scope stated in docs/status/PROOF-STATUS.adoc. Open: acc, check, decoder and parser are outside both verifiers; the fold lifting of the saturation lemmas is not proved.")))
 
   (meta
         :version       "0.1.0"

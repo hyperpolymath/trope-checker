@@ -28,8 +28,13 @@ path = "src/main.rs"
 
 [profile.release]
 opt-level = 3
+# Defence in depth only. Loss addition cannot overflow: `dadd` saturates with
+# `checked_add` (lib.rs). This makes any FUTURE unchecked arithmetic fail loudly
+# (panic) in release builds instead of wrapping silently into a wrong verdict.
+overflow-checks = true
 
-# `cfg(creusot)` is set only by creusot-rustc (verification/creusot). Declaring it
+# `cfg(creusot)` is set only by creusot-rustc (verification/creusot), and
+# `cfg(verus_keep_ghost)` only by Verus (verification/verus). Declaring them
 # here keeps plain builds free of the unexpected-cfg warning.
 [lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)'] }
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(creusot)', 'cfg(verus_keep_ghost)'] }
