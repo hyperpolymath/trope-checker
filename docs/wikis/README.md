@@ -1,9 +1,11 @@
-// SPDX-License-Identifier: CC-BY-SA-4.0
-// Copyright (c) Jonathan D.A. Jewell <j.d.a.jewell@open.ac.uk>
-= Project Wiki
+<!--
+SPDX-License-Identifier: CC-BY-SA-4.0
+Copyright (c) Jonathan D.A. Jewell <j.d.a.jewell@open.ac.uk>
+-->
+# Project Wiki
 
 The project wiki is a BerryWiki notebook, laid out as in `hyperpolymath/snifs`.
-Its source is the `/wiki` directory at the repository root, not this directory.
+Its source is the [wiki directory](../../wiki/) at the repository root.
 This file only points there.
 
 * Each page is a Markdown file in `/wiki`. It starts with a hidden

@@ -84,4 +84,4 @@ Creusot plus Verus are not two independent witnesses (PROOF-POLICY §1.2).
 * RSR advisory gaps reported by the governance run: no `rsr-profile`, `anchor`
   or `manifest` clause in the deed, no `.machine_readable/descriptiles/`, no
   `.tool-versions`. Upkeep work for a cheaper model.
-* The wiki pages in `docs/wikis/` are staged and not published.
+* The wiki pages in `wiki/` are staged and not published.

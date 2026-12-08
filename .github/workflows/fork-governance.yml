@@ -105,7 +105,7 @@ jobs:
       # standards-transfer registry by 135 commits, i.e. the default scanner
       # cannot see the failure class that silenced this lane. Pin the exact
       # Hypatia commit instead; bump deliberately, never to HEAD.
-      hypatia-ref: adb2f41db34156cf81b2508f6596a10c7f076098
+      hypatia-ref: 6693f9aed8e4383f78a3d01b600b32663bf7a45c
       # This repo has no frozen-history tree (no 9-archive/), so grade
       # everything rather than inheriting an ungraded prefix by default.
       scope-excludes: ""

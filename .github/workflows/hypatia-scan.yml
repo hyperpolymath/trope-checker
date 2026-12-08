@@ -64,5 +64,5 @@ jobs:
       block-on-high: true
       # One scanner version across every lane in this repo (see
       # fork-governance.yml): the reusable default predates WF028.
-      hypatia-ref: adb2f41db34156cf81b2508f6596a10c7f076098
+      hypatia-ref: 6693f9aed8e4383f78a3d01b600b32663bf7a45c
       scope-excludes: ""
