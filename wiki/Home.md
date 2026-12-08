@@ -1,45 +1,24 @@
-<!-- SPDX-FileCopyrightText: © 2026 Jonathan D.A. Jewell (hyperpolymath) <j.d.a.jewell@open.ac.uk> -->
+<!-- berrywiki
+id: 0195c2b0-7a3e-8000-8000-000000000001
+parent: null
+position: 0
+kind: page
+tags:
+  - index
+-->
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
-# trope-checker wiki
 
-The trope-particularity checker: a portable IR + checker for the honest/deceptive
-**trope grade**, backed by machine-checked proofs across Idris2, Lean 4 + Mathlib, and
-Agda.
+# trope-checker
 
-## Verification streams
+trope-checker decides whether a producer graph keeps enough of a trope's meaning. It reads a Trope IR document (JSON) and answers `p-sufficient` or `p-insufficient`, naming the edge and coordinate that fall short.
 
-- **Verified core** (Idris2) — `verification/proofs/idris2/`: the grade algebra reused by
-  the executable checker; the thing that runs is the thing that is proved.
-- **Grade-algebra ground truth** (Lean 4 + Mathlib) — `verification/proofs/lean4/grade-boundary/`:
-  the ratified commutative `GradeR` monoid (the historical carrier is non-commutative),
-  full-carrier conicality, and the three-tier strict honest/deceptive cancellation
-  boundary. Sorry-free; axioms `propext`/`Classical.choice`/`Quot.sound` only.
-- **Tropical factorisation probe** (Lean 4 + Mathlib) — `verification/proofs/lean4/grade-factorisation/`:
-  see [Tropical Factorisation Probe](Tropical-Factorisation-Probe.md). Ratified-carrier verdict
-  *(B′) FACTORS AND VERIDICALITY-SIGHTED*; historical (B) applies to the
-  pre-ratification carrier. A precondition only.
-- **Calculus metatheory — Theorem B** (Agda `--safe --without-K`) — `verification/proofs/agda/theorem-b/`:
-  intrinsic graded calculus, value substitution, β/let subject reduction, Honest
-  Generation. Zero postulates. (`fix`/lfp open — CO-1.)
+There are two checkers. The Idris2 checker is the reference and reuses the verified core. The Rust fast core is a second, dependency-free checker. Both must give the same verdict and witness on every conformance case.
 
-## The central open problem
+| Section | Read it if you want to… |
+|---|---|
+| [[For-Users]] | run the checker and read its answer |
+| [[For-Maintainers]] | run the gates, read CI, and release |
+| [[For-Developers]] | change the Rust or Idris2 code and add tests |
+| [[For-Theorists]] | see what is proved, by which checker, and what is open |
 
-**CO-1** — an operational model for `fix`/routing dynamics has been designed, but
-not yet mechanised; full subject reduction remains open (issue #10). **O4**, the
-limit-carrier question (issue #12), is resolved under the ratified carrier repair
-and no longer gates CO-1. See `spec/notes/2026-07-07-co1-operational-model.adoc`
-and `spec/notes/2026-07-07-l4-boundary-and-atoms.adoc` §4.
-
-## Gates
-
-```sh
-just verify-all   # both Lean developments + Theorem B (Agda) + honesty gate
-just build-lean   # grade-boundary + grade-factorisation + axiom audits
-just build-agda   # Theorem B (--safe --without-K)
-```
-
-## Honesty
-
-Status is ground-truthed by running the tools, not by reading prose. See
-`AFFIRMATION.adoc` (dated snapshot), `AUDIT.adoc` (release gate), and
-`docs/status/PROOF-NEEDS.adoc` (the proof ledger).
+[[Status-And-Open-Items]] serves every section.
