@@ -30,7 +30,7 @@ jobs:
   # push/schedule unchanged. Same pin as fork-governance.yml.
   fleet:
     name: Fleet report-backs
-    uses: hyperpolymath/gitbot-fleet/.github/workflows/fleet-report-back-reusable.yml@149f6fcbca666006d5259e507daf4bcb775c6a99
+    uses: hyperpolymath/gitbot-fleet/.github/workflows/fleet-report-back-reusable.yml@8fd4c70c68e7acba95e96f87fd78554f126fdb2e
     permissions:
       contents: read
 
