@@ -30,6 +30,20 @@ independent witnesses.
 
 ==== Fixed
 
+* *The Idris2 reference accepted an unknown effect, and both checkers dropped
+entries from `inputs` and `present` (2026-12-15).*
++
+The reference never checked the effect name: `effect = "falsify"` got
+`p-sufficient` where `tropecheck-rs` gave a validation fault. Both decoders read
+`inputs` and `present` through a helper that skipped any entry that was not a
+string and treated a non-array as empty, so a fuse with inputs `["s1","s2",7]`
+and a node with `present = "quality"` both got `p-sufficient`. The schema rejects
+all of these. `decodeEdge` now refuses an effect outside the six writable ones,
+and `strList` (Idris2) and `str_list` (Rust) return a fault naming
+`edges/<id>/inputs` or `nodes/<id>/present`. Five schema-invalid fixtures pin
+it: `unknown-effect`, `fuse-nonstring-input`, `nonfuse-nonstring-input`,
+`present-nonstring`, `present-not-array`. Nothing here is proved.
+
 * *Both checkers accepted a `fuse` edge with a `Single` merge, and any input
 count on any effect (2026-12-15).*
 +

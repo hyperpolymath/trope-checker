@@ -99,15 +99,25 @@ decodeNodeType "FloatingQuality" = Right NFloating
 decodeNodeType "Codomain"        = Right NCodomain
 decodeNodeType o = Left ("nodes: unknown type \"" ++ o ++ "\"")
 
-strList : List JValue -> List String
-strList xs = mapMaybe asStr xs
+||| An optional array of strings, in order. A missing field is the empty list;
+||| a field that is not an array, or an entry that is not a string, is a fault:
+||| a dropped entry would hide an input or a present field from every later check.
+strList : String -> Maybe JValue -> Either String (List String)
+strList _    Nothing  = Right []
+strList path (Just j) = case asArr j of
+  Nothing => Left (path ++ ": must be an array of strings")
+  Just xs => traverse (\x => maybe (Left (path ++ ": entries must be strings")) Right (asStr x)) xs
+
+||| The writable effects of the prevent profile (schema: the edge's effect enum).
+writableEffects : List String
+writableEffects = ["preserve", "project", "collapse", "detach", "attenuate", "fuse"]
 
 decodeNode : JValue -> Either String Node
 decodeNode v = do
   i  <- maybe (Left "nodes: missing id") Right (field "id" v >>= asStr)
   ts <- maybe (Left ("nodes/" ++ i ++ ": missing type")) Right (field "type" v >>= asStr)
   ty <- decodeNodeType ts
-  let pres = maybe [] strList (field "present" v >>= asArr)
+  pres <- strList ("nodes/" ++ i ++ "/present") (field "present" v)
   -- FloatingQuality must not list a bearer field.
   case ty of
     NFloating => if elem "bearer" pres
@@ -131,7 +141,10 @@ decodeEdge : JValue -> Either String Edge
 decodeEdge v = do
   i  <- maybe (Left "edges: missing id") Right (field "id" v >>= asStr)
   ef <- maybe (Left ("edges/" ++ i ++ ": missing effect")) Right (field "effect" v >>= asStr)
-  let ins = maybe [] strList (field "inputs" v >>= asArr)
+  if elem ef writableEffects
+     then Right ()
+     else Left ("edges/" ++ i ++ "/effect: unknown effect \"" ++ ef ++ "\"")
+  ins <- strList ("edges/" ++ i ++ "/inputs") (field "inputs" v)
   ou <- maybe (Left ("edges/" ++ i ++ ": missing output")) Right (field "output" v >>= asStr)
   g  <- maybe (Left ("edges/" ++ i ++ ": missing grade")) Right (field "grade" v)
         >>= decodeGrade ("edges/" ++ i)
