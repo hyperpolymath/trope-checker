@@ -28,6 +28,22 @@ both: `acc`, `check`, the decoder and the parser. Verus
 11 mutants. CI receipt: run 48019902768 of `verus.yml` (head 90f214f). Creusot plus Verus are not two
 independent witnesses.
 
+==== Changed
+
+* *Schema tightened: only `fuse` may carry `Fused`, and its two inputs must
+differ (2026-12-15).*
++
+Owner decision. `schemas/trope-ir.schema.json` now requires `merge = Single` on
+the grade of every single-instance effect, and `uniqueItems` on the inputs of a
+`fuse`. Before, a `preserve` edge declaring `Fused` and a `fuse` of a node with
+itself were schema-valid and got a verdict from both checkers. Both decoders now
+refuse them as validation faults naming `edges/<id>/grade/merge` or
+`edges/<id>/inputs`. An IR producer that wrote `Fused` on a non-fuse edge must
+write `Single` there: the `Fused` of an upstream fuse still reaches the output
+through accumulation. Two schema-invalid fixtures pin it: `nonfuse-fused`,
+`fuse-duplicate-input`. All 20 positive fixtures still validate. Nothing here
+is proved.
+
 ==== Fixed
 
 * *The Idris2 reference accepted an unknown effect, and both checkers dropped

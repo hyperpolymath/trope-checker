@@ -811,14 +811,15 @@ pub fn dec_node(v: &Json) -> Result<Node, String> {
 /// Grade decoding errors are propagated.
 ///
 /// The effect fixes the edge's shape, as the schema's `if`/`then`/`else` on
-/// `fuse` does: `fuse` is the only two-instance effect and its grade must
-/// carry the labelled `Fused` merge (a `Single` there is false singleness);
-/// every other effect takes exactly one input.
+/// `fuse` does: `fuse` is the only two-instance effect, takes two distinct
+/// inputs, and its grade must carry the labelled `Fused` merge (a `Single`
+/// there is false singleness); every other effect takes exactly one input and
+/// blends nothing, so its own merge is `Single`.
 ///
 /// # Errors
 /// Returns an error for a missing ID or output, an unknown effect, an `inputs`
 /// that is not an array of strings, a missing or invalid grade, an
-/// input count the effect does not allow, or a `fuse` whose merge is not `Fused`.
+/// input count the effect does not allow, or a merge the effect does not allow.
 #[cfg(not(creusot))] // OPEN, outside the Creusot proof scope (verification/creusot/SCOPE)
 pub fn dec_edge(v: &Json) -> Result<Edge, String> {
     let id = v
@@ -850,6 +851,9 @@ pub fn dec_edge(v: &Json) -> Result<Edge, String> {
         if inputs.len() != 2 {
             return Err(format!("edges/{id}/inputs: fuse takes exactly two inputs"));
         }
+        if inputs[0] == inputs[1] {
+            return Err(format!("edges/{id}/inputs: fuse takes two distinct inputs"));
+        }
         if !matches!(grade.merge, Merge::Fused) {
             return Err(format!(
                 "edges/{id}/grade/merge: fuse must carry a labelled Fused merge (false singleness)"
@@ -858,6 +862,10 @@ pub fn dec_edge(v: &Json) -> Result<Edge, String> {
     } else if inputs.len() != 1 {
         return Err(format!(
             "edges/{id}/inputs: {effect} takes exactly one input"
+        ));
+    } else if !matches!(grade.merge, Merge::Single) {
+        return Err(format!(
+            "edges/{id}/grade/merge: only fuse may carry a Fused merge; {effect} blends nothing"
         ));
     }
     Ok(Edge {
@@ -1518,5 +1526,19 @@ mod decoder_profile_effect_tests {
             set_field(&mut node, "present", Some(present));
             assert!(matches!(dec_node(&node), Err(e) if e.contains("present")));
         }
+    }
+
+    /// A fuse of a node with itself blends nothing, and only a fuse blends:
+    /// a single-instance effect that declares `Fused` is refused.
+    #[test]
+    fn only_a_fuse_of_two_distinct_inputs_is_fused() {
+        let mut edge = fuse_edge();
+        set_field(&mut edge, "inputs", Some(inputs(&["s1", "s1"])));
+        assert!(matches!(dec_edge(&edge), Err(e) if e.contains("distinct")));
+
+        let mut edge = fuse_edge();
+        set_field(&mut edge, "effect", Some(Json::Str("preserve".into())));
+        set_field(&mut edge, "inputs", Some(inputs(&["s1"])));
+        assert!(matches!(dec_edge(&edge), Err(e) if e.contains("grade/merge")));
     }
 }
