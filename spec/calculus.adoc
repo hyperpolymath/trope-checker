@@ -788,6 +788,26 @@ ignorance of the amount (§3.5), which an attenuation chain with stated finite
 losses never has. The stem:[\top] of §7 arises from recursion without a
 finite signature, not from arithmetic.
 
+*Relation to `MaxPlusTop` (recorded reading, OPEN).* The owner's reading of
+fidelity is worst case: losses add along a path, and where inputs fuse the
+larger loss is kept. `hyperpolymath/resource-algebra` has an instance of that
+shape, `MaxPlusTop` (`src/ResourceAlgebra/Instances/MaxPlusTop.agda`, its row
+K-3), with carrier stem:[\mathbb{N}\cup\{-\infty,+\infty\}] and constructors
+`bot`, `val n` and `top`. The names clash with this document. `MaxPlusTop`'s
+`top` is stem:[+\infty], the cost of a run with no finite bound. It is the
+stem:[\infty] (`Total`) of this carrier, not its stem:[\top] (`Unknown`). So
+"saturate to the top of `MaxPlusTop`" and "saturate to stem:[\infty]" name the
+same element, and the rule above is that one. Two elements do not correspond:
+stem:[\top] here has no counterpart in `MaxPlusTop`, and `bot` there
+(stem:[-\infty], no path) has none here. This was read by eye at
+resource-algebra `d02ec24` (15 Dec 2026), which records the same reading as
+its row K-5. This repository does not import or transcribe `MaxPlusTop`, and no
+map between the two carriers is stated or proved in either repository. §3 calls
+the finite order "tropical (min-plus)" where `MaxPlusTop` is max-plus on
+losses; that difference of wording is not reconciled here. Whether the carrier
+becomes a resource-algebra instance with two adjoined tops is ADR 0005, item
+D6, which is recorded and not decided.
+
 *Status of the claims.* The Rust core proves the per-operation statements with
 Creusot (`src/rust/src/creusot_spec.rs`, lemmas `sat_hom`, `sat_mono`,
 `sat_floor`, `sat_fate_hom`, `sat_fate_meet`, `sat_grade_hom`, `sat_grade_meet`,
