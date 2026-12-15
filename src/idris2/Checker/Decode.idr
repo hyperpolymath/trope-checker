@@ -115,6 +115,18 @@ decodeNode v = do
                    else Right (MkNode i ty pres)
     _ => Right (MkNode i ty pres)
 
+||| The effect fixes the edge's shape, as the schema's if/then/else on "fuse"
+||| does: fuse is the only two-instance effect and its grade must carry the
+||| labelled Fused merge (a Single there is false singleness); every other
+||| effect takes exactly one input.
+edgeShape : String -> String -> List String -> Grade -> Either String ()
+edgeShape i "fuse" [_, _] (MkGrade _ _ _ _ _ Fused) = Right ()
+edgeShape i "fuse" [_, _] _ =
+  Left ("edges/" ++ i ++ "/grade/merge: fuse must carry a labelled Fused merge (false singleness)")
+edgeShape i "fuse" _ _ = Left ("edges/" ++ i ++ "/inputs: fuse takes exactly two inputs")
+edgeShape i _ [_] _ = Right ()
+edgeShape i ef _ _ = Left ("edges/" ++ i ++ "/inputs: " ++ ef ++ " takes exactly one input")
+
 decodeEdge : JValue -> Either String Edge
 decodeEdge v = do
   i  <- maybe (Left "edges: missing id") Right (field "id" v >>= asStr)
@@ -123,6 +135,7 @@ decodeEdge v = do
   ou <- maybe (Left ("edges/" ++ i ++ ": missing output")) Right (field "output" v >>= asStr)
   g  <- maybe (Left ("edges/" ++ i ++ ": missing grade")) Right (field "grade" v)
         >>= decodeGrade ("edges/" ++ i)
+  edgeShape i ef ins g
   Right (MkEdge i ef ins ou g)
 
 floorFate : Maybe JValue -> String -> Either String (Maybe Fate)

@@ -30,6 +30,23 @@ independent witnesses.
 
 ==== Fixed
 
+* *Both checkers accepted a `fuse` edge with a `Single` merge, and any input
+count on any effect (2026-12-15).*
++
+The schema's `if`/`then`/`else` on `effect` says `fuse` takes exactly two inputs
+and carries a labelled `Fused` merge, and every other effect takes exactly one
+input. Neither decoder checked it. A copy of `weather-fuse.ir.json` whose fuse
+edge declared `merge = Single` got `p-sufficient` from `tropecheck-rs` and from
+the Idris2 reference: false singleness, accepted. So did a `fuse` with one or
+three inputs and a `preserve` with none or two. `dec_edge` (Rust) and
+`decodeEdge` (Idris2) now refuse all five as validation faults, naming
+`edges/<id>/grade/merge` or `edges/<id>/inputs`. Five schema-invalid fixtures
+pin it: `fuse-single`, `fuse-one-input`, `fuse-three-inputs`,
+`nonfuse-two-inputs`, `nonfuse-no-inputs`. The decoder is outside the Creusot
+and Verus scopes, so nothing here is proved. Not changed, because the schema
+allows them: a `Fused` merge on a non-fuse edge, and a `fuse` naming the same
+input twice.
+
 * *Rust core accepted documents it should reject: loss addition wrapped
 (2026-12-07).*
 +
