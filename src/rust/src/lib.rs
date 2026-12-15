@@ -884,8 +884,17 @@ pub fn dec_edge(v: &Json) -> Result<Edge, String> {
 /// Returns an error if a supplied coordinate is invalid in the prevent profile.
 #[cfg(not(creusot))] // OPEN, outside the Creusot proof scope (verification/creusot/SCOPE)
 pub fn dec_floor(v: &Json) -> Result<Floor, String> {
+    // A floor that is not an object, or whose `fate` is not an object, is a
+    // malformed requirement. Reading it as "no demand" would pass any grade.
+    if !matches!(v, Json::Obj(_)) {
+        return Err("use_model/floor: floor must be an object".into());
+    }
+    let fa = v.field("fate");
+    if !matches!(fa, None | Some(Json::Obj(_))) {
+        return Err("use_model/floor/fate: fate must be an object".into());
+    }
     let ff = |k: &str, is_q: bool| -> Result<Option<Fate>, String> {
-        match v.field("fate").and_then(|fa| fa.field(k)) {
+        match fa.and_then(|o| o.field(k)) {
             Some(fv) => Ok(Some(dec_fate(
                 &format!("use_model/floor/fate/{k}"),
                 is_q,
@@ -902,14 +911,24 @@ pub fn dec_floor(v: &Json) -> Result<Floor, String> {
         Some(mv) => Some(dec_merge("use_model/floor/merge", mv)?),
         None => None,
     };
-    Ok(Floor {
+    let fl = Floor {
         q: ff("quality", true)?,
         b: ff("bearer", false)?,
         c: ff("context", false)?,
         r: ff("record", false)?,
         bond: bo,
         merge: me,
-    })
+    };
+    // The schema gives the floor and its `fate` `minProperties: 1`: a floor
+    // that demands nothing is refused, not read as met.
+    let no_fate = fl.q.is_none() && fl.b.is_none() && fl.c.is_none() && fl.r.is_none();
+    if fa.is_some() && no_fate {
+        return Err("use_model/floor/fate: fate must demand at least one field".into());
+    }
+    if no_fate && fl.bond.is_none() && fl.merge.is_none() {
+        return Err("use_model/floor: floor must demand at least one coordinate".into());
+    }
+    Ok(fl)
 }
 /// Validate the graph structure the calculus requires before grading: node
 /// and edge IDs are unique, every referenced node (edge inputs, edge outputs,
@@ -1540,5 +1559,37 @@ mod decoder_profile_effect_tests {
         set_field(&mut edge, "effect", Some(Json::Str("preserve".into())));
         set_field(&mut edge, "inputs", Some(inputs(&["s1"])));
         assert!(matches!(dec_edge(&edge), Err(e) if e.contains("grade/merge")));
+    }
+
+    /// A floor that is not an object, or that demands nothing, is a fault and
+    /// never an empty requirement; so is a `fate` inside it.
+    #[test]
+    fn a_malformed_or_empty_floor_is_refused() {
+        for bad in [
+            "7",
+            "null",
+            "\"merge\"",
+            "true",
+            "[]",
+            "{}",
+            r#"{"mrege":1}"#,
+        ] {
+            let v = parse_json(bad).unwrap();
+            assert!(
+                matches!(dec_floor(&v), Err(e) if e.starts_with("use_model/floor:")),
+                "{bad}"
+            );
+        }
+        for bad in ["7", "null", "[]", "{}", r#"{"qualty":1}"#] {
+            let v = parse_json(&format!(r#"{{"fate":{bad},"merge":{{"k":"Single"}}}}"#)).unwrap();
+            assert!(
+                matches!(dec_floor(&v), Err(e) if e.starts_with("use_model/floor/fate:")),
+                "{bad}"
+            );
+        }
+        let ok = parse_json(r#"{"merge":{"k":"Single"}}"#).unwrap();
+        assert!(dec_floor(&ok).is_ok());
+        let ok = parse_json(r#"{"fate":{"record":{"k":"Present"}}}"#).unwrap();
+        assert!(dec_floor(&ok).is_ok());
     }
 }
