@@ -10,6 +10,14 @@ https://semver.org/spec/v2.0.0.html[Semantic Versioning].
 
 ==== Added
 
+* *Relation of the fidelity carrier to `MaxPlusTop` recorded (2026-12-15).*
++
+`spec/calculus.adoc`, "Machine carrier and the integer bound", now says that the
+`top` of resource-algebra's `MaxPlusTop` is this carrier's stem:[\infty]
+(`Total`), not its stem:[\top] (`Unknown`), so saturating to stem:[\infty] is
+saturating to that `top`. The reading is by eye and OPEN: nothing is imported
+and no map is proved. No code, schema or verdict changes.
+
 * *Verus gate for the Rust core (2026-12-08).*
 +
 `verification/verus/` checks the Rust fast core with Verus, as PROOF-POLICY §1.2
