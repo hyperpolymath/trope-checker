@@ -466,12 +466,13 @@
           },
           "then": {
             "type": "object",
-            "$comment": "fuse is the only two-instance writable effect; its grade must be a labelled (Fused) merge.",
+            "$comment": "fuse is the only two-instance writable effect: two distinct inputs, and its grade must be a labelled (Fused) merge.",
             "properties": {
               "inputs": {
                 "type": "array",
                 "minItems": 2,
-                "maxItems": 2
+                "maxItems": 2,
+                "uniqueItems": true
               },
               "grade": {
                 "type": "object",
@@ -494,12 +495,25 @@
           },
           "else": {
             "type": "object",
-            "$comment": "every other writable effect is single-instance.",
+            "$comment": "every other writable effect is single-instance: one input, and its own grade blends nothing, so its merge is Single.",
             "properties": {
               "inputs": {
                 "type": "array",
                 "minItems": 1,
                 "maxItems": 1
+              },
+              "grade": {
+                "type": "object",
+                "properties": {
+                  "merge": {
+                    "type": "object",
+                    "properties": {
+                      "k": {
+                        "const": "Single"
+                      }
+                    }
+                  }
+                }
               }
             }
           }

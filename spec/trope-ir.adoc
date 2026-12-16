@@ -62,7 +62,10 @@ field-presence over Φ = {quality, bearer, context, record}:
 
 An *edge* carries an `effect`, `inputs` (node ids), an `output` node, and a
 `grade`. The six writable effects are `preserve`, `project`, `collapse`,
-`detach`, `attenuate` (single-instance) and `fuse` (two-instance). The deceptive
+`detach`, `attenuate` (single-instance) and `fuse` (two-instance). A `fuse` takes
+two *distinct* inputs and its grade carries `Fused`; a single-instance effect
+takes one input and its own grade carries `Single`, since it blends nothing (a
+`Fused` upstream still reaches its output through accumulation). The deceptive
 trio (falsify, misbind, conflate) and any untagged merge are *not* writable
 (HC-3) and cannot appear as a well-formed effect.
 
@@ -106,7 +109,10 @@ coordinate", calculus T-Fuse).
 
 == The verdict
 
-Given the `use_model` (a designated `output` node and a partial `floor` grade):
+Given the `use_model` (a designated `output` node and a partial `floor` grade;
+the floor is an object naming at least one of `fate`, `bond`, `merge`, and a
+`fate` in it names at least one field — anything else is a validation fault,
+never an empty requirement):
 
 [stem]
 ++++

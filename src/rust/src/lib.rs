@@ -750,31 +750,34 @@ pub fn dec_grade(epath: &str, value: &Json) -> Result<Grade, String> {
         merge,
     })
 }
-/// Collect an array's string entries in order, ignoring other entries.
+/// Decode an array of strings, in order.
 ///
-/// Return an empty list if `v` is not an array.
-#[must_use]
+/// `path` names the array in errors.
+///
+/// # Errors
+/// Returns an error if `v` is not an array or any entry is not a string: a
+/// dropped entry would hide an input or a present field from every later check.
 #[cfg(not(creusot))] // OPEN, outside the Creusot proof scope (verification/creusot/SCOPE)
-pub fn str_list(v: &Json) -> Vec<String> {
-    // Deliberately not Option::map_or_default (unstable on some stable
-    // toolchains) nor map().unwrap_or_default() (clippy::map_unwrap_or
-    // under -D warnings tries to turn it back into map_or_default): the
-    // match is the form every toolchain and lint set accepts.
-    match v.as_arr() {
-        Some(a) => a
-            .iter()
-            .filter_map(|x| x.as_str().map(String::from))
-            .collect(),
-        None => Vec::new(),
-    }
+pub fn str_list(path: &str, v: &Json) -> Result<Vec<String>, String> {
+    let entries = v
+        .as_arr()
+        .ok_or_else(|| format!("{path}: must be an array of strings"))?;
+    entries
+        .iter()
+        .map(|x| {
+            x.as_str()
+                .map(String::from)
+                .ok_or_else(|| format!("{path}: entries must be strings"))
+        })
+        .collect()
 }
 /// Decode an IR node.
 ///
-/// Missing or non-array `present` fields become empty lists; non-string entries
-/// are ignored.
+/// A missing `present` field becomes an empty list.
 ///
 /// # Errors
 /// Returns an error for a missing or non-string ID or type, an unknown type,
+/// a `present` that is not an array of strings,
 /// or a `FloatingQuality` node listing `bearer` in `present`.
 #[cfg(not(creusot))] // OPEN, outside the Creusot proof scope (verification/creusot/SCOPE)
 pub fn dec_node(v: &Json) -> Result<Node, String> {
@@ -789,7 +792,7 @@ pub fn dec_node(v: &Json) -> Result<Node, String> {
         .ok_or_else(|| format!("nodes/{id}: missing type"))?
         .to_string();
     let present = match v.field("present") {
-        Some(p) => str_list(p),
+        Some(p) => str_list(&format!("nodes/{id}/present"), p)?,
         None => Vec::new(),
     };
     if kind == "FloatingQuality" && present.iter().any(|p| p == "bearer") {
@@ -804,11 +807,19 @@ pub fn dec_node(v: &Json) -> Result<Node, String> {
 }
 /// Decode an IR edge.
 ///
-/// Missing or non-array `inputs` fields become empty lists; non-string entries
-/// are ignored. Grade decoding errors are propagated.
+/// A missing `inputs` field becomes an empty list, which no effect allows.
+/// Grade decoding errors are propagated.
+///
+/// The effect fixes the edge's shape, as the schema's `if`/`then`/`else` on
+/// `fuse` does: `fuse` is the only two-instance effect, takes two distinct
+/// inputs, and its grade must carry the labelled `Fused` merge (a `Single`
+/// there is false singleness); every other effect takes exactly one input and
+/// blends nothing, so its own merge is `Single`.
 ///
 /// # Errors
-/// Returns an error for a missing ID or output, or a missing or invalid grade.
+/// Returns an error for a missing ID or output, an unknown effect, an `inputs`
+/// that is not an array of strings, a missing or invalid grade, an
+/// input count the effect does not allow, or a merge the effect does not allow.
 #[cfg(not(creusot))] // OPEN, outside the Creusot proof scope (verification/creusot/SCOPE)
 pub fn dec_edge(v: &Json) -> Result<Edge, String> {
     let id = v
@@ -816,13 +827,15 @@ pub fn dec_edge(v: &Json) -> Result<Edge, String> {
         .and_then(|x| x.as_str())
         .ok_or("edges: missing id")?
         .to_string();
-    match v.field("effect").and_then(Json::as_str) {
-        Some("preserve" | "project" | "collapse" | "detach" | "attenuate" | "fuse") => {}
+    let effect = match v.field("effect").and_then(Json::as_str) {
+        Some(effect @ ("preserve" | "project" | "collapse" | "detach" | "attenuate" | "fuse")) => {
+            effect
+        }
         Some(effect) => return Err(format!("edges/{id}/effect: unknown effect \"{effect}\"")),
         None => return Err(format!("edges/{id}/effect: missing or non-string effect")),
-    }
+    };
     let inputs = match v.field("inputs") {
-        Some(i) => str_list(i),
+        Some(i) => str_list(&format!("edges/{id}/inputs"), i)?,
         None => Vec::new(),
     };
     let output = v
@@ -834,6 +847,27 @@ pub fn dec_edge(v: &Json) -> Result<Edge, String> {
         &format!("edges/{id}"),
         req(&format!("edges/{id}"), "grade", v)?,
     )?;
+    if effect == "fuse" {
+        if inputs.len() != 2 {
+            return Err(format!("edges/{id}/inputs: fuse takes exactly two inputs"));
+        }
+        if inputs[0] == inputs[1] {
+            return Err(format!("edges/{id}/inputs: fuse takes two distinct inputs"));
+        }
+        if !matches!(grade.merge, Merge::Fused) {
+            return Err(format!(
+                "edges/{id}/grade/merge: fuse must carry a labelled Fused merge (false singleness)"
+            ));
+        }
+    } else if inputs.len() != 1 {
+        return Err(format!(
+            "edges/{id}/inputs: {effect} takes exactly one input"
+        ));
+    } else if !matches!(grade.merge, Merge::Single) {
+        return Err(format!(
+            "edges/{id}/grade/merge: only fuse may carry a Fused merge; {effect} blends nothing"
+        ));
+    }
     Ok(Edge {
         id,
         inputs,
@@ -850,8 +884,17 @@ pub fn dec_edge(v: &Json) -> Result<Edge, String> {
 /// Returns an error if a supplied coordinate is invalid in the prevent profile.
 #[cfg(not(creusot))] // OPEN, outside the Creusot proof scope (verification/creusot/SCOPE)
 pub fn dec_floor(v: &Json) -> Result<Floor, String> {
+    // A floor that is not an object, or whose `fate` is not an object, is a
+    // malformed requirement. Reading it as "no demand" would pass any grade.
+    if !matches!(v, Json::Obj(_)) {
+        return Err("use_model/floor: floor must be an object".into());
+    }
+    let fa = v.field("fate");
+    if !matches!(fa, None | Some(Json::Obj(_))) {
+        return Err("use_model/floor/fate: fate must be an object".into());
+    }
     let ff = |k: &str, is_q: bool| -> Result<Option<Fate>, String> {
-        match v.field("fate").and_then(|fa| fa.field(k)) {
+        match fa.and_then(|o| o.field(k)) {
             Some(fv) => Ok(Some(dec_fate(
                 &format!("use_model/floor/fate/{k}"),
                 is_q,
@@ -868,14 +911,24 @@ pub fn dec_floor(v: &Json) -> Result<Floor, String> {
         Some(mv) => Some(dec_merge("use_model/floor/merge", mv)?),
         None => None,
     };
-    Ok(Floor {
+    let fl = Floor {
         q: ff("quality", true)?,
         b: ff("bearer", false)?,
         c: ff("context", false)?,
         r: ff("record", false)?,
         bond: bo,
         merge: me,
-    })
+    };
+    // The schema gives the floor and its `fate` `minProperties: 1`: a floor
+    // that demands nothing is refused, not read as met.
+    let no_fate = fl.q.is_none() && fl.b.is_none() && fl.c.is_none() && fl.r.is_none();
+    if fa.is_some() && no_fate {
+        return Err("use_model/floor/fate: fate must demand at least one field".into());
+    }
+    if no_fate && fl.bond.is_none() && fl.merge.is_none() {
+        return Err("use_model/floor: floor must demand at least one coordinate".into());
+    }
+    Ok(fl)
 }
 /// Validate the graph structure the calculus requires before grading: node
 /// and edge IDs are unique, every referenced node (edge inputs, edge outputs,
@@ -1389,18 +1442,12 @@ mod decoder_profile_effect_tests {
             panic!("expected edges");
         };
         let edge = &edges[0];
-        for effect in [
-            "preserve",
-            "project",
-            "collapse",
-            "detach",
-            "attenuate",
-            "fuse",
-        ] {
+        for effect in ["preserve", "project", "collapse", "detach", "attenuate"] {
             let mut edge = edge.clone();
             set_field(&mut edge, "effect", Some(Json::Str(effect.into())));
             assert!(dec_edge(&edge).is_ok(), "{effect}");
         }
+        assert!(dec_edge(&fuse_edge()).is_ok(), "fuse");
         for value in [None, Some(Json::Null), Some(Json::Str("falsify".into()))] {
             let mut doc = fixture();
             let Json::Obj(ref mut fields) = doc else {
@@ -1417,5 +1464,132 @@ mod decoder_profile_effect_tests {
             set_field(&mut edges[0], "effect", value);
             assert!(matches!(dec_doc(&doc), Err(e) if e.contains("effect")));
         }
+    }
+
+    /// The fuse edge of the positive fixture: two inputs, labelled `Fused` merge.
+    fn fuse_edge() -> Json {
+        let doc = parse_json(include_str!(
+            "../../../tests/conformance/fixtures/weather-fuse.ir.json"
+        ))
+        .unwrap();
+        let Json::Arr(edges) = doc.field("edges").unwrap().clone() else {
+            panic!("expected edges");
+        };
+        edges[0].clone()
+    }
+
+    fn inputs(names: &[&str]) -> Json {
+        Json::Arr(names.iter().map(|n| Json::Str((*n).into())).collect())
+    }
+
+    /// A fuse edge must carry the labelled merge: `Single` on it is false singleness.
+    #[test]
+    fn fuse_requires_a_fused_merge() {
+        let mut edge = fuse_edge();
+        let Json::Obj(fields) = &mut edge else {
+            panic!("expected an edge");
+        };
+        let grade = &mut fields.iter_mut().find(|f| f.0 == "grade").unwrap().1;
+        let single = Json::Obj(vec![("k".into(), Json::Str("Single".into()))]);
+        set_field(grade, "merge", Some(single));
+        assert!(matches!(dec_edge(&edge), Err(e) if e.contains("grade/merge")));
+    }
+
+    /// Fuse is the only two-instance effect; every other effect is single-instance.
+    #[test]
+    fn effect_fixes_the_input_count() {
+        for names in [&[][..], &["s1"], &["s1", "s2", "s1"]] {
+            let mut edge = fuse_edge();
+            set_field(&mut edge, "inputs", Some(inputs(names)));
+            assert!(
+                matches!(dec_edge(&edge), Err(e) if e.contains("inputs")),
+                "fuse with {} inputs",
+                names.len()
+            );
+        }
+        let Json::Arr(edges) = fixture().field("edges").unwrap().clone() else {
+            panic!("expected edges");
+        };
+        for names in [&[][..], &["n0", "n1"]] {
+            let mut edge = edges[0].clone();
+            set_field(&mut edge, "inputs", Some(inputs(names)));
+            assert!(
+                matches!(dec_edge(&edge), Err(e) if e.contains("inputs")),
+                "single-instance effect with {} inputs",
+                names.len()
+            );
+        }
+    }
+    /// A list that drops an entry hides it from every later check, so
+    /// `inputs` and `present` must be arrays of strings.
+    #[test]
+    fn string_lists_are_strict() {
+        let mut edge = fuse_edge();
+        let mixed = Json::Arr(vec![
+            Json::Str("s1".into()),
+            Json::Str("s2".into()),
+            Json::Num(7),
+        ]);
+        set_field(&mut edge, "inputs", Some(mixed));
+        assert!(matches!(dec_edge(&edge), Err(e) if e.contains("inputs")));
+
+        let Json::Arr(nodes) = fixture().field("nodes").unwrap().clone() else {
+            panic!("expected nodes");
+        };
+        assert!(dec_node(&nodes[0]).is_ok());
+        for present in [
+            Json::Str("quality".into()),
+            Json::Arr(vec![Json::Str("quality".into()), Json::Num(7)]),
+        ] {
+            let mut node = nodes[0].clone();
+            set_field(&mut node, "present", Some(present));
+            assert!(matches!(dec_node(&node), Err(e) if e.contains("present")));
+        }
+    }
+
+    /// A fuse of a node with itself blends nothing, and only a fuse blends:
+    /// a single-instance effect that declares `Fused` is refused.
+    #[test]
+    fn only_a_fuse_of_two_distinct_inputs_is_fused() {
+        let mut edge = fuse_edge();
+        set_field(&mut edge, "inputs", Some(inputs(&["s1", "s1"])));
+        assert!(matches!(dec_edge(&edge), Err(e) if e.contains("distinct")));
+
+        let mut edge = fuse_edge();
+        set_field(&mut edge, "effect", Some(Json::Str("preserve".into())));
+        set_field(&mut edge, "inputs", Some(inputs(&["s1"])));
+        assert!(matches!(dec_edge(&edge), Err(e) if e.contains("grade/merge")));
+    }
+
+    /// A floor that is not an object, or that demands nothing, is a fault and
+    /// never an empty requirement; so is a `fate` inside it.
+    #[test]
+    fn a_malformed_or_empty_floor_is_refused() {
+        for bad in [
+            "7",
+            "null",
+            "\"merge\"",
+            "true",
+            "[]",
+            "{}",
+            r#"{"mrege":1}"#,
+        ] {
+            let v = parse_json(bad).unwrap();
+            assert!(
+                matches!(dec_floor(&v), Err(e) if e.starts_with("use_model/floor:")),
+                "{bad}"
+            );
+        }
+        for bad in ["7", "null", "[]", "{}", r#"{"qualty":1}"#] {
+            let v = parse_json(&format!(r#"{{"fate":{bad},"merge":{{"k":"Single"}}}}"#)).unwrap();
+            assert!(
+                matches!(dec_floor(&v), Err(e) if e.starts_with("use_model/floor/fate:")),
+                "{bad}"
+            );
+        }
+        let ok = parse_json(r#"{"merge":{"k":"Single"}}"#).unwrap();
+        assert!(dec_floor(&ok).is_ok());
+        let ok = parse_json(r#"{"fate":{"record":{"k":"Present"}}}"#).unwrap();
+        assert!(dec_floor(&ok).is_ok());
     }
 }

@@ -36,7 +36,76 @@ both: `acc`, `check`, the decoder and the parser. Verus
 11 mutants. CI receipt: run 48019902768 of `verus.yml` (head 90f214f). Creusot plus Verus are not two
 independent witnesses.
 
+==== Changed
+
+* *Schema tightened: only `fuse` may carry `Fused`, and its two inputs must
+differ (2026-12-15).*
++
+Owner decision. `schemas/trope-ir.schema.json` now requires `merge = Single` on
+the grade of every single-instance effect, and `uniqueItems` on the inputs of a
+`fuse`. Before, a `preserve` edge declaring `Fused` and a `fuse` of a node with
+itself were schema-valid and got a verdict from both checkers. Both decoders now
+refuse them as validation faults naming `edges/<id>/grade/merge` or
+`edges/<id>/inputs`. An IR producer that wrote `Fused` on a non-fuse edge must
+write `Single` there: the `Fused` of an upstream fuse still reaches the output
+through accumulation. Two schema-invalid fixtures pin it: `nonfuse-fused`,
+`fuse-duplicate-input`. All 20 positive fixtures still validate. Nothing here
+is proved.
+
 ==== Fixed
+
+* *Both checkers read a malformed or empty floor as no requirement, and the
+Idris2 reference ignored `profile` (2026-12-15).*
++
+A `use_model.floor` that was not an object (a number, string, boolean, null or
+array) decoded as a floor with no demand, and so did a `floor.fate` that was not
+an object. `fuse-needs-single` with `floor = 7` got `p-sufficient` from both
+checkers where the document itself is `p-insufficient`. The schema rejects all of
+these, and also an empty floor or empty `fate` (`minProperties: 1`). Both
+decoders now return a validation fault naming `use_model/floor` or
+`use_model/floor/fate` when the value is not an object, and when it names none
+of the coordinates it could demand. A consequence: a floor whose only key is a
+misspelling (`mrege`) is now refused. A floor with one good coordinate and one
+misspelt one is still accepted and the misspelt demand is still dropped; unknown
+properties are not checked anywhere in either decoder. Separately, the Idris2
+reference never read `profile`: a document with no profile, or `"detect"`, got a
+verdict where `tropecheck-rs` gave a validation fault. `decodeDoc` now refuses it
+with the same message. Wrong-typed `bond`, `merge` and single fate fields inside
+a floor were already refused by both. Fifteen schema-invalid fixtures pin it:
+twelve `floor-*`, of which every one got `p-sufficient` from both checkers
+before, and three `profile-*`, which only the Idris2 reference accepted.
+Nothing here is proved.
+
+* *The Idris2 reference accepted an unknown effect, and both checkers dropped
+entries from `inputs` and `present` (2026-12-15).*
++
+The reference never checked the effect name: `effect = "falsify"` got
+`p-sufficient` where `tropecheck-rs` gave a validation fault. Both decoders read
+`inputs` and `present` through a helper that skipped any entry that was not a
+string and treated a non-array as empty, so a fuse with inputs `["s1","s2",7]`
+and a node with `present = "quality"` both got `p-sufficient`. The schema rejects
+all of these. `decodeEdge` now refuses an effect outside the six writable ones,
+and `strList` (Idris2) and `str_list` (Rust) return a fault naming
+`edges/<id>/inputs` or `nodes/<id>/present`. Five schema-invalid fixtures pin
+it: `unknown-effect`, `fuse-nonstring-input`, `nonfuse-nonstring-input`,
+`present-nonstring`, `present-not-array`. Nothing here is proved.
+
+* *Both checkers accepted a `fuse` edge with a `Single` merge, and any input
+count on any effect (2026-12-15).*
++
+The schema's `if`/`then`/`else` on `effect` says `fuse` takes exactly two inputs
+and carries a labelled `Fused` merge, and every other effect takes exactly one
+input. Neither decoder checked it. A copy of `weather-fuse.ir.json` whose fuse
+edge declared `merge = Single` got `p-sufficient` from `tropecheck-rs` and from
+the Idris2 reference: false singleness, accepted. So did a `fuse` with one or
+three inputs and a `preserve` with none or two. `dec_edge` (Rust) and
+`decodeEdge` (Idris2) now refuse all five as validation faults, naming
+`edges/<id>/grade/merge` or `edges/<id>/inputs`. Five schema-invalid fixtures
+pin it: `fuse-single`, `fuse-one-input`, `fuse-three-inputs`,
+`nonfuse-two-inputs`, `nonfuse-no-inputs`. The decoder is outside the Creusot
+and Verus scopes, so nothing here is proved. Not changed, because the schema
+allows them: a `Fused` merge on a non-fuse edge, and a `fuse` naming the same
+input twice.
 
 * *Rust core accepted documents it should reject: loss addition wrapped
 (2026-12-07).*
