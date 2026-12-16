@@ -172,16 +172,35 @@ floorMerge v = case field "merge" v of
   Just mv => map Just (decodeMerge "use_model/floor/merge" mv)
   Nothing => Right Nothing
 
+||| The `fate` of a floor, when present, must be an object: reading any other
+||| value as "no demand" would pass any grade.
+floorFateObj : JValue -> Either String (Maybe JValue)
+floorFateObj v = case field "fate" v of
+  Nothing         => Right Nothing
+  Just (JObj kvs) => Right (Just (JObj kvs))
+  Just _          => Left "use_model/floor/fate: fate must be an object"
+
+||| A floor that demands nothing is refused, not read as met (schema:
+||| `minProperties: 1` on the floor and on its `fate`). The Bool is whether a
+||| `fate` object was written.
+floorDemands : Bool -> Floor -> Either String Floor
+floorDemands True (MkFloor Nothing Nothing Nothing Nothing _ _) =
+  Left "use_model/floor/fate: fate must demand at least one field"
+floorDemands _ (MkFloor Nothing Nothing Nothing Nothing Nothing Nothing) =
+  Left "use_model/floor: floor must demand at least one coordinate"
+floorDemands _ fl = Right fl
+
 decodeFloor : JValue -> Either String Floor
-decodeFloor v = do
-  let fa = field "fate" v
+decodeFloor v@(JObj _) = do
+  fa <- floorFateObj v
   q <- floorFate fa "quality"
   b <- floorFate fa "bearer"
   c <- floorFate fa "context"
   r <- floorFate fa "record"
   bo <- floorBond v
   me <- floorMerge v
-  Right (MkFloor q b c r bo me)
+  floorDemands (maybe False (const True) fa) (MkFloor q b c r bo me)
+decodeFloor _ = Left "use_model/floor: floor must be an object"
 
 mapM' : (a -> Either String b) -> List a -> Either String (List b)
 mapM' f [] = Right []
@@ -257,6 +276,12 @@ decodeDoc v = do
   if elem ver acceptedVersions
      then Right ()
      else Left ("version: unsupported \"" ++ ver ++ "\" (accepted: 0.1, 0.2)")
+  -- This repository serves the prevent profile only (schema: const "prevent").
+  -- Mirrors the Rust fast core (lib.rs::dec_doc).
+  case field "profile" v >>= asStr of
+    Just "prevent" => Right ()
+    Just p         => Left ("profile: unsupported \"" ++ p ++ "\" (expected prevent)")
+    Nothing        => Left "profile: missing or non-string profile"
   ns <- maybe (Left "missing nodes") Right (field "nodes" v >>= asArr) >>= mapM' decodeNode
   es <- maybe (Left "missing edges") Right (field "edges" v >>= asArr) >>= mapM' decodeEdge
   um <- maybe (Left "missing use_model") Right (field "use_model" v)

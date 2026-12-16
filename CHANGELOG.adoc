@@ -46,6 +46,28 @@ is proved.
 
 ==== Fixed
 
+* *Both checkers read a malformed or empty floor as no requirement, and the
+Idris2 reference ignored `profile` (2026-12-15).*
++
+A `use_model.floor` that was not an object (a number, string, boolean, null or
+array) decoded as a floor with no demand, and so did a `floor.fate` that was not
+an object. `fuse-needs-single` with `floor = 7` got `p-sufficient` from both
+checkers where the document itself is `p-insufficient`. The schema rejects all of
+these, and also an empty floor or empty `fate` (`minProperties: 1`). Both
+decoders now return a validation fault naming `use_model/floor` or
+`use_model/floor/fate` when the value is not an object, and when it names none
+of the coordinates it could demand. A consequence: a floor whose only key is a
+misspelling (`mrege`) is now refused. A floor with one good coordinate and one
+misspelt one is still accepted and the misspelt demand is still dropped; unknown
+properties are not checked anywhere in either decoder. Separately, the Idris2
+reference never read `profile`: a document with no profile, or `"detect"`, got a
+verdict where `tropecheck-rs` gave a validation fault. `decodeDoc` now refuses it
+with the same message. Wrong-typed `bond`, `merge` and single fate fields inside
+a floor were already refused by both. Fifteen schema-invalid fixtures pin it:
+twelve `floor-*`, of which every one got `p-sufficient` from both checkers
+before, and three `profile-*`, which only the Idris2 reference accepted.
+Nothing here is proved.
+
 * *The Idris2 reference accepted an unknown effect, and both checkers dropped
 entries from `inputs` and `present` (2026-12-15).*
 +
