@@ -20,6 +20,38 @@ import Checker.Ir
 kOf : JValue -> Maybe String
 kOf v = field "k" v >>= asStr
 
+||| Refuse a key the schema does not list for this object. Every object in the
+||| schema is closed (`additionalProperties: false`). A key outside `allowed` is
+||| a fault and never ignored: a misspelt demand (`mrege` for `merge`) that is
+||| skipped is a demand that is not enforced. A value that is not an object
+||| passes here and is left to the caller. Mirrors the Rust fast core
+||| (lib.rs::closed), with the same message.
+closed : String -> List String -> JValue -> Either String ()
+closed path allowed (JObj kvs) =
+  case find (\kv => not (elem (fst kv) allowed)) kvs of
+    Just (k, _) => Left (path ++ ": unknown key \"" ++ k ++ "\"")
+    Nothing     => Right ()
+closed _ _ _ = Right ()
+
+||| The keys the schema allows on each closed object (schemas/trope-ir.schema.json).
+docKeys : List String
+docKeys = ["$schema", "$comment", "version", "profile", "nodes", "edges", "use_model"]
+
+nodeKeys : List String
+nodeKeys = ["id", "type", "present", "codomain", "label"]
+
+edgeKeys : List String
+edgeKeys = ["id", "effect", "inputs", "output", "grade", "note"]
+
+gradeKeys : List String
+gradeKeys = ["fate", "bond", "merge"]
+
+fateKeys : List String
+fateKeys = ["quality", "bearer", "context", "record"]
+
+useModelKeys : List String
+useModelKeys = ["id", "label", "output", "floor"]
+
 decodeDelta : String -> JValue -> Either String Delta
 decodeDelta path (JNum n) = if n < 0 then Left (path ++ ": negative delta")
                                      else Right (Q (cast n))
@@ -39,12 +71,14 @@ normFate f             = f
 ||| isQ = is this the quality field (Predicated allowed only there).
 decodeFate : String -> Bool -> JValue -> Either String Fate
 decodeFate path isQ v = case kOf v of
-  Just "Present"    => Right Present
-  Just "Dropped"    => Right Dropped
-  Just "Attenuated" => case field "delta" v of
-                         Just d  => map (normFate . Atten) (decodeDelta (path ++ "/delta") d)
-                         Nothing => Left (path ++ ": Attenuated requires delta")
-  Just "Predicated" => if isQ then Right Predicated
+  Just "Present"    => map (const Present) (closed path ["k"] v)
+  Just "Dropped"    => map (const Dropped) (closed path ["k"] v)
+  Just "Attenuated" => do
+    closed path ["k", "delta"] v
+    case field "delta" v of
+      Just d  => map (normFate . Atten) (decodeDelta (path ++ "/delta") d)
+      Nothing => Left (path ++ ": Attenuated requires delta")
+  Just "Predicated" => if isQ then map (const Predicated) (closed path ["k", "predicate"] v)
                               else Left (path ++ ": Predicated is well-formed only on the quality field")
   Just "Falsified"  => Left (path ++ ": deceptive Falsified is not writable (prevent profile)")
   Just other        => Left (path ++ ": unknown fate \"" ++ other ++ "\"")
@@ -52,20 +86,22 @@ decodeFate path isQ v = case kOf v of
 
 decodeBond : String -> JValue -> Either String Bond
 decodeBond path v = case kOf v of
-  Just "Intact"   => Right Intact
-  Just "Withheld" => Right Withheld
-  Just "Severed"  => Right Severed
+  Just "Intact"   => map (const Intact)   (closed path ["k"] v)
+  Just "Withheld" => map (const Withheld) (closed path ["k"] v)
+  Just "Severed"  => map (const Severed)  (closed path ["k"] v)
   Just "Misbound" => Left (path ++ ": deceptive Misbound is not writable (prevent profile)")
   Just other      => Left (path ++ ": unknown bond \"" ++ other ++ "\"")
   Nothing         => Left (path ++ ": bond missing \"k\"")
 
 decodeMerge : String -> JValue -> Either String Merge
 decodeMerge path v = case kOf v of
-  Just "Single"    => Right Single
-  Just "Fused"     => case field "tau" v >>= asStr of
-                        Just t  => if t == "" then Left (path ++ ": Fused tag must be non-empty")
-                                              else Right Fused
-                        Nothing => Left (path ++ ": Fused requires a provenance tag (untagged merge)")
+  Just "Single"    => map (const Single) (closed path ["k"] v)
+  Just "Fused"     => do
+    closed path ["k", "tau"] v
+    case field "tau" v >>= asStr of
+      Just t  => if t == "" then Left (path ++ ": Fused tag must be non-empty")
+                            else Right Fused
+      Nothing => Left (path ++ ": Fused requires a provenance tag (untagged merge)")
   Just "Conflated" => Left (path ++ ": deceptive Conflated is not writable (untagged merge)")
   Just other       => Left (path ++ ": unknown merge \"" ++ other ++ "\"")
   Nothing          => Left (path ++ ": merge missing \"k\"")
@@ -79,7 +115,9 @@ reqField path k v = maybe (Left (path ++ ": missing \"" ++ k ++ "\"")) Right (fi
 
 decodeGrade : String -> JValue -> Either String Grade
 decodeGrade ePath v = do
+  closed (ePath ++ "/grade") gradeKeys v
   fa <- reqField (ePath ++ "/grade") "fate" v
+  closed (ePath ++ "/grade/fate") fateKeys fa
   q  <- reqField (ePath ++ "/grade/fate") "quality" fa >>= decodeFate (ePath ++ "/grade/fate/quality") True
   b  <- reqField (ePath ++ "/grade/fate") "bearer"  fa >>= decodeFate (ePath ++ "/grade/fate/bearer") False
   c  <- reqField (ePath ++ "/grade/fate") "context" fa >>= decodeFate (ePath ++ "/grade/fate/context") False
@@ -115,6 +153,7 @@ writableEffects = ["preserve", "project", "collapse", "detach", "attenuate", "fu
 decodeNode : JValue -> Either String Node
 decodeNode v = do
   i  <- maybe (Left "nodes: missing id") Right (field "id" v >>= asStr)
+  closed ("nodes/" ++ i) nodeKeys v
   ts <- maybe (Left ("nodes/" ++ i ++ ": missing type")) Right (field "type" v >>= asStr)
   ty <- decodeNodeType ts
   pres <- strList ("nodes/" ++ i ++ "/present") (field "present" v)
@@ -145,6 +184,7 @@ edgeShape i ef _ _ = Left ("edges/" ++ i ++ "/inputs: " ++ ef ++ " takes exactly
 decodeEdge : JValue -> Either String Edge
 decodeEdge v = do
   i  <- maybe (Left "edges: missing id") Right (field "id" v >>= asStr)
+  closed ("edges/" ++ i) edgeKeys v
   ef <- maybe (Left ("edges/" ++ i ++ ": missing effect")) Right (field "effect" v >>= asStr)
   if elem ef writableEffects
      then Right ()
@@ -192,7 +232,9 @@ floorDemands _ fl = Right fl
 
 decodeFloor : JValue -> Either String Floor
 decodeFloor v@(JObj _) = do
+  closed "use_model/floor" gradeKeys v
   fa <- floorFateObj v
+  maybe (Right ()) (closed "use_model/floor/fate" fateKeys) fa
   q <- floorFate fa "quality"
   b <- floorFate fa "bearer"
   c <- floorFate fa "context"
@@ -272,6 +314,7 @@ validateGraph ns es ou =
 export
 decodeDoc : JValue -> Either String Document
 decodeDoc v = do
+  closed "document" docKeys v
   ver <- maybe (Left "missing \"version\"") Right (field "version" v >>= asStr)
   if elem ver acceptedVersions
      then Right ()
@@ -285,6 +328,7 @@ decodeDoc v = do
   ns <- maybe (Left "missing nodes") Right (field "nodes" v >>= asArr) >>= mapM' decodeNode
   es <- maybe (Left "missing edges") Right (field "edges" v >>= asArr) >>= mapM' decodeEdge
   um <- maybe (Left "missing use_model") Right (field "use_model" v)
+  closed "use_model" useModelKeys um
   ou <- maybe (Left "use_model: missing output") Right (field "output" um >>= asStr)
   fl <- maybe (Left "use_model: missing floor") Right (field "floor" um) >>= decodeFloor
   validateGraph ns es ou

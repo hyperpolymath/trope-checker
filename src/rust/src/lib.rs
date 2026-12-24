@@ -588,6 +588,40 @@ pub struct Doc {
     pub floor: Floor,
 }
 
+/// The keys the schema allows on each closed object (`schemas/trope-ir.schema.json`).
+const DOC_KEYS: &[&str] = &[
+    "$schema",
+    "$comment",
+    "version",
+    "profile",
+    "nodes",
+    "edges",
+    "use_model",
+];
+const NODE_KEYS: &[&str] = &["id", "type", "present", "codomain", "label"];
+const EDGE_KEYS: &[&str] = &["id", "effect", "inputs", "output", "grade", "note"];
+const GRADE_KEYS: &[&str] = &["fate", "bond", "merge"];
+const FATE_KEYS: &[&str] = &["quality", "bearer", "context", "record"];
+const USE_MODEL_KEYS: &[&str] = &["id", "label", "output", "floor"];
+
+/// Refuse a key the schema does not list for this object.
+///
+/// Every object in the schema is closed (`additionalProperties: false`). A
+/// key outside `allowed` is a fault and never ignored: a misspelt demand
+/// (`mrege` for `merge`) that is skipped is a demand that is not enforced.
+/// A value that is not an object passes here and is left to the caller.
+///
+/// # Errors
+/// Returns an error naming `path` and the first key not in `allowed`.
+#[cfg(not(creusot))] // OPEN, outside the Creusot proof scope (verification/creusot/SCOPE)
+pub fn closed(path: &str, allowed: &[&str], v: &Json) -> Result<(), String> {
+    if let Json::Obj(fields) = v {
+        if let Some((key, _)) = fields.iter().find(|(k, _)| !allowed.contains(&k.as_str())) {
+            return Err(format!("{path}: unknown key \"{key}\""));
+        }
+    }
+    Ok(())
+}
 /// Decode a fidelity delta.
 ///
 /// # Errors
@@ -613,22 +647,25 @@ pub fn dec_delta(path: &str, v: &Json) -> Result<Delta, String> {
 #[cfg(not(creusot))] // OPEN, outside the Creusot proof scope (verification/creusot/SCOPE)
 pub fn dec_fate(path: &str, is_q: bool, v: &Json) -> Result<Fate, String> {
     match v.field("k").and_then(|k| k.as_str()) {
-        Some("Present") => Ok(Fate::Present),
-        Some("Dropped") => Ok(Fate::Dropped),
+        Some("Present") => closed(path, &["k"], v).map(|()| Fate::Present),
+        Some("Dropped") => closed(path, &["k"], v).map(|()| Fate::Dropped),
         // R-2026-07-07-03 (A3, ADR 0004): `Attenuated(0) = Present` is imposed by
         // NORMALIZATION AT IR INGEST — Atten(Q 0) is rewritten to Present here,
         // before any grading. Composition preserves normal forms (finite tropical
         // addition reaches 0 only from 0 + 0), so the algebra mirror is untouched.
-        Some("Attenuated") => match v.field("delta") {
-            Some(d) => Ok(match dec_delta(&format!("{path}/delta"), d)? {
-                Delta::Q(0) => Fate::Present,
-                dl => Fate::Atten(dl),
-            }),
-            None => Err(format!("{path}: Attenuated requires delta")),
-        },
+        Some("Attenuated") => {
+            closed(path, &["k", "delta"], v)?;
+            match v.field("delta") {
+                Some(d) => Ok(match dec_delta(&format!("{path}/delta"), d)? {
+                    Delta::Q(0) => Fate::Present,
+                    dl => Fate::Atten(dl),
+                }),
+                None => Err(format!("{path}: Attenuated requires delta")),
+            }
+        }
         Some("Predicated") => {
             if is_q {
-                Ok(Fate::Predicated)
+                closed(path, &["k", "predicate"], v).map(|()| Fate::Predicated)
             } else {
                 Err(format!(
                     "{path}: Predicated is well-formed only on the quality field"
@@ -649,9 +686,9 @@ pub fn dec_fate(path: &str, is_q: bool, v: &Json) -> Result<Fate, String> {
 #[cfg(not(creusot))] // OPEN, outside the Creusot proof scope (verification/creusot/SCOPE)
 pub fn dec_bond(path: &str, v: &Json) -> Result<Bond, String> {
     match v.field("k").and_then(|k| k.as_str()) {
-        Some("Intact") => Ok(Bond::Intact),
-        Some("Withheld") => Ok(Bond::Withheld),
-        Some("Severed") => Ok(Bond::Severed),
+        Some("Intact") => closed(path, &["k"], v).map(|()| Bond::Intact),
+        Some("Withheld") => closed(path, &["k"], v).map(|()| Bond::Withheld),
+        Some("Severed") => closed(path, &["k"], v).map(|()| Bond::Severed),
         Some("Misbound") => Err(format!(
             "{path}: deceptive Misbound is not writable (prevent profile)"
         )),
@@ -668,14 +705,17 @@ pub fn dec_bond(path: &str, v: &Json) -> Result<Bond, String> {
 #[cfg(not(creusot))] // OPEN, outside the Creusot proof scope (verification/creusot/SCOPE)
 pub fn dec_merge(path: &str, v: &Json) -> Result<Merge, String> {
     match v.field("k").and_then(|k| k.as_str()) {
-        Some("Single") => Ok(Merge::Single),
-        Some("Fused") => match v.field("tau").and_then(|t| t.as_str()) {
-            Some(t) if !t.is_empty() => Ok(Merge::Fused),
-            Some(_) => Err(format!("{path}: Fused tag must be non-empty")),
-            None => Err(format!(
-                "{path}: Fused requires a provenance tag (untagged merge)"
-            )),
-        },
+        Some("Single") => closed(path, &["k"], v).map(|()| Merge::Single),
+        Some("Fused") => {
+            closed(path, &["k", "tau"], v)?;
+            match v.field("tau").and_then(|t| t.as_str()) {
+                Some(t) if !t.is_empty() => Ok(Merge::Fused),
+                Some(_) => Err(format!("{path}: Fused tag must be non-empty")),
+                None => Err(format!(
+                    "{path}: Fused requires a provenance tag (untagged merge)"
+                )),
+            }
+        }
         Some("Conflated") => Err(format!(
             "{path}: deceptive Conflated is not writable (untagged merge)"
         )),
@@ -701,7 +741,9 @@ pub fn req<'a>(path: &str, k: &str, v: &'a Json) -> Result<&'a Json, String> {
 /// Returns an error for missing or invalid coordinates or an incoherent bond.
 #[cfg(not(creusot))] // OPEN, outside the Creusot proof scope (verification/creusot/SCOPE)
 pub fn dec_grade(epath: &str, value: &Json) -> Result<Grade, String> {
+    closed(&format!("{epath}/grade"), GRADE_KEYS, value)?;
     let fate = req(&format!("{epath}/grade"), "fate", value)?;
+    closed(&format!("{epath}/grade/fate"), FATE_KEYS, fate)?;
     let quality = dec_fate(
         &format!("{epath}/grade/fate/quality"),
         true,
@@ -786,6 +828,7 @@ pub fn dec_node(v: &Json) -> Result<Node, String> {
         .and_then(|x| x.as_str())
         .ok_or("nodes: missing id")?
         .to_string();
+    closed(&format!("nodes/{id}"), NODE_KEYS, v)?;
     let kind = v
         .field("type")
         .and_then(|x| x.as_str())
@@ -827,6 +870,7 @@ pub fn dec_edge(v: &Json) -> Result<Edge, String> {
         .and_then(|x| x.as_str())
         .ok_or("edges: missing id")?
         .to_string();
+    closed(&format!("edges/{id}"), EDGE_KEYS, v)?;
     let effect = match v.field("effect").and_then(Json::as_str) {
         Some(effect @ ("preserve" | "project" | "collapse" | "detach" | "attenuate" | "fuse")) => {
             effect
@@ -889,9 +933,13 @@ pub fn dec_floor(v: &Json) -> Result<Floor, String> {
     if !matches!(v, Json::Obj(_)) {
         return Err("use_model/floor: floor must be an object".into());
     }
+    closed("use_model/floor", GRADE_KEYS, v)?;
     let fa = v.field("fate");
     if !matches!(fa, None | Some(Json::Obj(_))) {
         return Err("use_model/floor/fate: fate must be an object".into());
+    }
+    if let Some(fate) = fa {
+        closed("use_model/floor/fate", FATE_KEYS, fate)?;
     }
     let ff = |k: &str, is_q: bool| -> Result<Option<Fate>, String> {
         match fa.and_then(|o| o.field(k)) {
@@ -1006,6 +1054,7 @@ fn validate_graph(nodes: &[Node], edges: &[Edge], out: &str) -> Result<(), Strin
 /// producers, or cycles) — see `validate_graph`.
 #[cfg(not(creusot))] // OPEN, outside the Creusot proof scope (verification/creusot/SCOPE)
 pub fn dec_doc(v: &Json) -> Result<Doc, String> {
+    closed("document", DOC_KEYS, v)?;
     // Accepted document versions (IR 0.2, R-2026-07-07). "0.1" stays accepted:
     // the wire format is identical, and 0.1 documents are normalized and graded
     // under the same (0.2) semantics.
@@ -1038,6 +1087,7 @@ pub fn dec_doc(v: &Json) -> Result<Doc, String> {
         .map(dec_edge)
         .collect::<Result<Vec<_>, _>>()?;
     let um = v.field("use_model").ok_or("missing use_model")?;
+    closed("use_model", USE_MODEL_KEYS, um)?;
     let out = um
         .field("output")
         .and_then(|x| x.as_str())
@@ -1591,5 +1641,150 @@ mod decoder_profile_effect_tests {
         assert!(dec_floor(&ok).is_ok());
         let ok = parse_json(r#"{"fate":{"record":{"k":"Present"}}}"#).unwrap();
         assert!(dec_floor(&ok).is_ok());
+    }
+    /// Walk to the value at `path`: object keys, or decimal indices into arrays.
+    fn at<'a>(value: &'a mut Json, path: &[&str]) -> &'a mut Json {
+        let mut here = value;
+        for step in path {
+            here = match here {
+                Json::Obj(fields) => {
+                    &mut fields
+                        .iter_mut()
+                        .find(|field| field.0 == *step)
+                        .unwrap_or_else(|| panic!("no key {step}"))
+                        .1
+                }
+                Json::Arr(items) => &mut items[step.parse::<usize>().unwrap()],
+                _ => panic!("cannot step into {step}"),
+            };
+        }
+        here
+    }
+
+    fn add_key(doc: &mut Json, path: &[&str], key: &str) {
+        let Json::Obj(fields) = at(doc, path) else {
+            panic!("expected an object at {path:?}");
+        };
+        fields.push((key.to_string(), Json::Str("x".into())));
+    }
+
+    /// Every object in the schema is closed: a key outside its properties is
+    /// a fault that names the object and the key, at every level.
+    #[test]
+    fn every_object_refuses_an_unknown_key() {
+        let fuse = include_str!("../../../tests/conformance/fixtures/weather-fuse.ir.json");
+        let collapse = include_str!("../../../tests/conformance/fixtures/duck-collapse.ir.json");
+        let twice =
+            include_str!("../../../tests/conformance/fixtures/compose-attenuate-twice.ir.json");
+        let grade = ["edges", "0", "grade"];
+        let cases: &[(&str, &[&str], &str)] = &[
+            (fuse, &[], "document"),
+            (fuse, &["nodes", "0"], "nodes/s1"),
+            (fuse, &["edges", "0"], "edges/e_fuse"),
+            (fuse, &grade, "edges/e_fuse/grade"),
+            (
+                fuse,
+                &["edges", "0", "grade", "fate"],
+                "edges/e_fuse/grade/fate",
+            ),
+            (
+                fuse,
+                &["edges", "0", "grade", "fate", "record"],
+                "edges/e_fuse/grade/fate/record",
+            ),
+            (
+                twice,
+                &["edges", "0", "grade", "fate", "quality"],
+                "edges/e_att1/grade/fate/quality",
+            ),
+            (
+                collapse,
+                &["edges", "0", "grade", "fate", "quality"],
+                "edges/e_collapse/grade/fate/quality",
+            ),
+            (
+                collapse,
+                &["edges", "0", "grade", "fate", "bearer"],
+                "edges/e_collapse/grade/fate/bearer",
+            ),
+            (
+                fuse,
+                &["edges", "0", "grade", "bond"],
+                "edges/e_fuse/grade/bond",
+            ),
+            (
+                fuse,
+                &["edges", "0", "grade", "merge"],
+                "edges/e_fuse/grade/merge",
+            ),
+            (
+                twice,
+                &["edges", "0", "grade", "merge"],
+                "edges/e_att1/grade/merge",
+            ),
+            (fuse, &["use_model"], "use_model"),
+            (fuse, &["use_model", "floor"], "use_model/floor"),
+            (
+                fuse,
+                &["use_model", "floor", "merge"],
+                "use_model/floor/merge",
+            ),
+            (
+                twice,
+                &["use_model", "floor", "fate"],
+                "use_model/floor/fate",
+            ),
+            (
+                twice,
+                &["use_model", "floor", "fate", "quality"],
+                "use_model/floor/fate/quality",
+            ),
+        ];
+        for (src, path, name) in cases {
+            let mut doc = parse_json(src).unwrap();
+            assert!(dec_doc(&doc).is_ok(), "{name}: the base document decodes");
+            add_key(&mut doc, path, "zzz");
+            assert_eq!(
+                dec_doc(&doc).err(),
+                Some(format!("{name}: unknown key \"zzz\"")),
+                "{name}"
+            );
+        }
+        // A floor bond: no positive fixture demands one, so write it here.
+        let mut doc = parse_json(fuse).unwrap();
+        *at(&mut doc, &["use_model", "floor"]) =
+            parse_json(r#"{"bond":{"k":"Intact","zzz":"x"}}"#).unwrap();
+        assert_eq!(
+            dec_doc(&doc).err(),
+            Some("use_model/floor/bond: unknown key \"zzz\"".to_string())
+        );
+        // The headline case: a misspelt demand beside a good one.
+        let mut doc = parse_json(fuse).unwrap();
+        *at(&mut doc, &["use_model", "floor"]) =
+            parse_json(r#"{"mrege":{"k":"Single"},"fate":{"record":{"k":"Present"}}}"#).unwrap();
+        assert_eq!(
+            dec_doc(&doc).err(),
+            Some("use_model/floor: unknown key \"mrege\"".to_string())
+        );
+    }
+
+    /// The rule refuses nothing the schema lists: every optional property
+    /// still decodes.
+    #[test]
+    fn every_listed_optional_key_is_accepted() {
+        let mut doc = parse_json(include_str!(
+            "../../../tests/conformance/fixtures/duck-collapse.ir.json"
+        ))
+        .unwrap();
+        assert!(doc.field("$schema").is_some() && doc.field("$comment").is_some());
+        add_key(&mut doc, &["nodes", "0"], "label");
+        add_key(&mut doc, &["nodes", "0"], "codomain");
+        add_key(&mut doc, &["use_model"], "id");
+        add_key(&mut doc, &["use_model"], "label");
+        assert!(at(&mut doc, &["edges", "0"]).field("note").is_some());
+        assert!(at(&mut doc, &["edges", "0", "grade", "fate", "quality"])
+            .field("predicate")
+            .is_some());
+        assert_eq!(dec_doc(&doc).err(), None);
     }
 }
