@@ -35,10 +35,27 @@ MODE="${1:-}"
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 ROCQ_FILE="verification/proofs/rocq/RatifiedOrder.v"
 LEAN_FILE="verification/proofs/lean4/ratified-order/RatifiedOrder.lean"
+# Further legs, each over the carrier of the file above. Each is audited as
+# ONE self-contained snapshot: the carrier file followed by the leg with its
+# import of the carrier (and, for Rocq, its own Print Assumptions lines)
+# removed, so the same audit, with the same refusals, covers every
+# declaration of both.
+ROCQ_EXTRA="RatifiedSoundness RatifiedTierTwo RatifiedCoherenceHonest"
+LEAN_EXTRA="RatifiedSoundness RatifiedTierTwo RatifiedCoherenceHonest"
 ROCQ_VERSION="${ROCQ_VERSION:-8.18.0}"
 LEAN_VERSION="${LEAN_VERSION:-4.16.0}"
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
+
+# rocq_join EXTRA.v OUT.v ; lean_join EXTRA.lean OUT.lean
+rocq_join() {
+  grep -q '^Require Import RatifiedOrder\.$' "$1" || { echo "$1 does not import RatifiedOrder"; return 1; }
+  { cat "$ROCQ_FILE"; echo; sed -e '/^Require Import RatifiedOrder\.$/d' -e '/^Print Assumptions /d' "$1"; } >"$2"
+}
+lean_join() {
+  grep -q '^import RatifiedOrder$' "$1" || { echo "$1 does not import RatifiedOrder"; return 1; }
+  { cat "$LEAN_FILE"; echo; sed -e '/^import RatifiedOrder$/d' "$1"; } >"$2"
+}
 
 need_rocq() {
   command -v coqc >/dev/null 2>&1 || fail "coqc not on PATH (a missing prover fails this gate; it never skips)"
@@ -141,6 +158,14 @@ case "$MODE" in
     ( cd "$dir" && coqc "$(basename "$ROCQ_FILE")" ) || fail "coqc rejects $ROCQ_FILE"
     rocq_audit "$snap" || fail "Rocq axiom audit"
     echo "sha256 $(sha256sum "$snap" | cut -d' ' -f1)  $ROCQ_FILE"
+    for x in $ROCQ_EXTRA; do
+      xf="$(dirname "$ROCQ_FILE")/$x.v"
+      [ -f "$xf" ] || fail "missing Rocq leg $xf"
+      echo "=== Rocq recheck leg: $xf ==="
+      rocq_join "$xf" "$dir/Joined$x.v" || fail "cannot join $xf"
+      rocq_audit "$dir/Joined$x.v" || fail "Rocq axiom audit of $xf"
+      echo "sha256 $(sha256sum "$xf" | cut -d' ' -f1)  $xf"
+    done
     echo "PASS: Rocq recheck leg"
     ;;
   lean)
@@ -151,6 +176,14 @@ case "$MODE" in
     snap="$dir/$(basename "$LEAN_FILE")"; cp "$LEAN_FILE" "$snap"
     lean_check "$snap" || fail "Lean check or axiom audit"
     echo "sha256 $(sha256sum "$snap" | cut -d' ' -f1)  $LEAN_FILE"
+    for x in $LEAN_EXTRA; do
+      xf="$(dirname "$LEAN_FILE")/$x.lean"
+      [ -f "$xf" ] || fail "missing Lean leg $xf"
+      echo "=== Lean recheck leg: $xf ==="
+      lean_join "$xf" "$dir/Joined$x.lean" || fail "cannot join $xf"
+      lean_check "$dir/Joined$x.lean" || fail "Lean check or axiom audit of $xf"
+      echo "sha256 $(sha256sum "$xf" | cut -d' ' -f1)  $xf"
+    done
     echo "PASS: Lean recheck leg"
     ;;
   controls)

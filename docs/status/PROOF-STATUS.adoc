@@ -246,6 +246,41 @@ scope. Aligning the orders, (B) or (C), is next week's decision. The Creusot
 correspondence and glb lemmas are stated on the honest fragment, and controls
 `c03`, `c05` and `c07` must be refused, which keeps the divergence measured.
 
+== Agda sources added 25 December 2026, not yet receipted
+
+Four modules were added to `verification/proofs/agda/theorem-b/` and are
+imported by `All.agda` and pinned in `Smoke.agda`. They were typechecked
+locally with Agda 2.7.0.1 and agda-stdlib 2.0 (the pair `proofs.yml` pins),
+under `--safe --without-K --cubical-compatible --exact-split`; `All.agda` and
+`Smoke.agda` exited 0. No CI receipt exists yet, so `verification/pwg.json` and
+the Proof Witness Grades table below are unchanged: a grade is derived from
+receipts. Rocq and core-Lean recheck legs exist for `TB.Soundness` (all nine declarations) and for `coherent-closed-▷` with `ε-coherent` and `coherent-not-closed-misbound`; and for `TB.TierTwo` (all fourteen exported declarations, with ⊎ and × rendered as disjunction and conjunction); they were checked locally with no axioms reported, and are *not wired* into `scripts/check-recheck-legs.sh`.
+
+[cols="2,3,3",options="header"]
+|===
+| Module | States | Negative controls
+
+| `TB.Soundness`
+| `soundFromExact` (stem:[g = \rho \Rightarrow g \sqsubseteq \rho]), `subSound` (T-Sub), `verdictSound` (grade-shaped floor), `soundCompose` and `verdictSoundCompose` (soundness at a composition site, from `▷-mono`). Order-level only: no statement about typed terms, executions, conservative lowering, `fix` or the shipped `check`. `soundCompose` takes "the residual of a sequence is the stem:[\triangleright] of the residuals" as a premise.
+| `sound-not-exact`, `sub-upward-unsound`, `verdict-needs-soundness`, `compose-needs-both`.
+
+| `TB.TierTwo`
+| The exhaustive step of tier-2 membership, on the unquotiented carrier: left-cancellative iff the unit, per coordinate (`fate-`/`bond-`/`merge-leftCancel⇒unit`) and on the grade (`grade-leftCancel-iff`); the merge witnesses `fused-honest-not-cancel` and `conflated-not-cancel`, and `withheld-honest-not-cancel`. Nothing about the A3 quotient.
+| `not-all-leftCancel`, `non-unit-does-not-identify-all`.
+
+| `TB.Coherence`
+| `ε-coherent` (HC-4 coherence of the unit; `coherent` ported from `Trope.Grade.coherent`).
+| `incoherent-exists`; `coherent-not-closed-misbound` and `coherent-not-closed-falsified` refute closure of coherence under stem:[\triangleright] when a deceptive value is involved.
+
+| `TB.CoherenceHonest`
+| `coherent-closed-▷` and `honest-coherent-closed-▷`: HC-4 coherence is closed under stem:[\triangleright] when neither bearer is `Falsified` and neither bond is `Misbound`.
+| The refutation without those hypotheses is `TB.Coherence.coherent-not-closed-misbound`.
+|===
+
+Two planted false statements were also run and refused by Agda (exit 42), and
+are not committed: upward T-Sub proved by `⊑-trans`, and `dropped`
+left-cancellative.
+
 == Proof Witness Grades
 
 Estate policy
@@ -575,6 +610,31 @@ Each is specified; none is asserted. Status words follow `spec/calculus.adoc §1
 * *Rust (Creusot) remainder* — `check`, `acc`, `topo_witness_order`,
   `validate_graph`, the decoder and the JSON parser have no Creusot proof. They
   are excluded from translation, not trusted (`verification/creusot/README.adoc`).
+
+* *Recheck legs, remainder* — Of
+  `TB.Coherence` and `TB.CoherenceHonest`, `incoherent-exists`,
+  `coherent-not-closed-falsified`, `honest-coherent-closed-▷` and the two
+  helper lemmas are not restated. The legs that exist
+  (`RatifiedSoundness`, `RatifiedTierTwo`, `RatifiedCoherenceHonest`, in `rocq/` and
+  `lean4/ratified-order/`) are not checked by CI:
+  `scripts/check-recheck-legs.sh` audits `RatifiedOrder` only. Until that
+  gate covers them and a receipt exists these rows stay ungraded.
+* *Coherence under composition, what it means for validation* —
+  `TB.Coherence` refutes closure of HC-4 coherence under stem:[\triangleright]
+  in general and `TB.CoherenceHonest.honest-coherent-closed-▷` proves it on
+  the honest fragment. So a composite edge grade can be incoherent only when
+  a part is deceptive; whether validation (§9) is meant to see that is a
+  question for the calculus, not settled here.
+* *Completeness and decidability of the verdict* — the calculus claims
+  soundness, not completeness (§8 firewall 1), so no completeness theorem is
+  owed. Decidability of stem:[\sqsubseteq] is proved (`TB.OrderLaws.⊑-dec`);
+  decidability of the verdict over the use-model floor is OPEN, because the
+  floor is not a `Grade` and no lemma connects the two (Modelling notes).
+* *Witness edge* — that the edge reported with `p-insufficient` (§6) is a
+  genuine failing edge has no proof in any prover; in Rust,
+  `topo_witness_order` is outside the Creusot scope. OPEN.
+* *Decoder agreement* — agreement of the two checkers' decoders is tested, not
+  proved, and is not touched here (issue/PR #146 is in flight on the decoders).
 
 == Modelling notes
 

@@ -75,3 +75,30 @@ open import TB.Honest using
   ; genFate ; genBond ; genMerge          -- HC coverage
   ; fateDeceptiveUnique ; bondDeceptiveUnique ; mergeDeceptiveUnique  -- L uniqueness
   ; deceptiveDuals )
+
+-- §8 order-level soundness in the kernel, each with its negative control.
+open import TB.Soundness using
+  ( soundFromExact ; sound-not-exact               -- exact lowering; not conversely
+  ; subSound ; sub-upward-unsound                  -- T-Sub; upward weakening refuted
+  ; verdictSound ; verdict-needs-soundness         -- verdict corollary (grade-shaped floor)
+  ; soundCompose ; verdictSoundCompose ; compose-needs-both )  -- composition site
+
+-- Tier-2 membership, the exhaustive step: left-cancellative iff the unit, on
+-- the unquotiented carrier; the merge witnesses; and the controls.
+open import TB.TierTwo using
+  ( LeftCancel
+  ; fate-unit-or-collides ; bond-unit-or-collides ; merge-unit-or-collides
+  ; fused-honest-not-cancel ; conflated-not-cancel ; withheld-honest-not-cancel
+  ; fate-leftCancel⇒unit ; bond-leftCancel⇒unit ; merge-leftCancel⇒unit
+  ; ε-leftCancel ; leftCancel⇒ε ; grade-leftCancel-iff
+  ; not-all-leftCancel ; non-unit-does-not-identify-all )
+
+-- HC-4 coherence: the unit is coherent; coherence is not closed under ▷ once a
+-- deceptive value is involved (two witnesses); the predicate is not trivial.
+open import TB.Coherence using
+  ( coherent ; Coherent ; ε-coherent ; incoherent-exists
+  ; coherent-not-closed-misbound ; coherent-not-closed-falsified )
+
+-- HC-4 coherence is closed under ▷ on the honest fragment.
+open import TB.CoherenceHonest using
+  ( bearerPresent-▷f ; coh-▷b ; coherent-closed-▷ ; honest-coherent-closed-▷ )
