@@ -75,3 +75,10 @@ open import TB.Honest using
   ; genFate ; genBond ; genMerge          -- HC coverage
   ; fateDeceptiveUnique ; bondDeceptiveUnique ; mergeDeceptiveUnique  -- L uniqueness
   ; deceptiveDuals )
+
+-- §8 order-level soundness in the kernel, each with its negative control.
+open import TB.Soundness using
+  ( soundFromExact ; sound-not-exact               -- exact lowering; not conversely
+  ; subSound ; sub-upward-unsound                  -- T-Sub; upward weakening refuted
+  ; verdictSound ; verdict-needs-soundness         -- verdict corollary (grade-shaped floor)
+  ; soundCompose ; verdictSoundCompose ; compose-needs-both )  -- composition site
