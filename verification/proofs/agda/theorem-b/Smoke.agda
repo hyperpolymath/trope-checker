@@ -92,3 +92,9 @@ open import TB.TierTwo using
   ; fate-leftCancel⇒unit ; bond-leftCancel⇒unit ; merge-leftCancel⇒unit
   ; ε-leftCancel ; leftCancel⇒ε ; grade-leftCancel-iff
   ; not-all-leftCancel ; non-unit-does-not-identify-all )
+
+-- HC-4 coherence: the unit is coherent; coherence is not closed under ▷ once a
+-- deceptive value is involved (two witnesses); the predicate is not trivial.
+open import TB.Coherence using
+  ( coherent ; Coherent ; ε-coherent ; incoherent-exists
+  ; coherent-not-closed-misbound ; coherent-not-closed-falsified )

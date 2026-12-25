@@ -18,3 +18,4 @@ open import TB.Reduction
 open import TB.Honest
 open import TB.Soundness
 open import TB.TierTwo
+open import TB.Coherence
