@@ -10,7 +10,7 @@
 --
 -- FINDING, stated as two refutations and not more: coherence is NOT closed
 -- under ▷ once a deceptive value is involved. Whether it is closed on the
--- honest fragment is NOT proved here (see PROOF-STATUS, Open).
+-- honest fragment is proved in TB.CoherenceHonest, not here.
 
 module TB.Coherence where
 

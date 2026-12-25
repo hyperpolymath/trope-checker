@@ -98,3 +98,7 @@ open import TB.TierTwo using
 open import TB.Coherence using
   ( coherent ; Coherent ; ε-coherent ; incoherent-exists
   ; coherent-not-closed-misbound ; coherent-not-closed-falsified )
+
+-- HC-4 coherence is closed under ▷ on the honest fragment.
+open import TB.CoherenceHonest using
+  ( bearerPresent-▷f ; coh-▷b ; coherent-closed-▷ ; honest-coherent-closed-▷ )
