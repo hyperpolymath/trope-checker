@@ -82,3 +82,13 @@ open import TB.Soundness using
   ; subSound ; sub-upward-unsound                  -- T-Sub; upward weakening refuted
   ; verdictSound ; verdict-needs-soundness         -- verdict corollary (grade-shaped floor)
   ; soundCompose ; verdictSoundCompose ; compose-needs-both )  -- composition site
+
+-- Tier-2 membership, the exhaustive step: left-cancellative iff the unit, on
+-- the unquotiented carrier; the merge witnesses; and the controls.
+open import TB.TierTwo using
+  ( LeftCancel
+  ; fate-unit-or-collides ; bond-unit-or-collides ; merge-unit-or-collides
+  ; fused-honest-not-cancel ; conflated-not-cancel ; withheld-honest-not-cancel
+  ; fate-leftCancel⇒unit ; bond-leftCancel⇒unit ; merge-leftCancel⇒unit
+  ; ε-leftCancel ; leftCancel⇒ε ; grade-leftCancel-iff
+  ; not-all-leftCancel ; non-unit-does-not-identify-all )

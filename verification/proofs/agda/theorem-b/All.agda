@@ -17,3 +17,4 @@ open import TB.Substitution
 open import TB.Reduction
 open import TB.Honest
 open import TB.Soundness
+open import TB.TierTwo
