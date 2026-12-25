@@ -24,6 +24,13 @@ accepted — see <<changes-from-0-1>>), `profile` (`"prevent"`), `nodes`, `edges
 and a `use_model`. An optional `$comment` carries the SPDX header. The schema is
 authoritative; this prose explains intent.
 
+Every object in the schema is closed: the document, each node and edge, the
+grade and its parts, `use_model`, and the floor and its parts take only the keys
+the schema lists for them. A checker MUST reject a document carrying any other
+key as a validation fault, naming the object and the key, and MUST NOT ignore
+it: a misspelt floor coordinate that is skipped is a demand that is not
+enforced.
+
 [#changes-from-0-1]
 == Changes from 0.1
 

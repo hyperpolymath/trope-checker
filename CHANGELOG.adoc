@@ -54,6 +54,33 @@ is proved.
 
 ==== Fixed
 
+* *Both checkers ignored any key the schema forbids (2026-12-24).*
++
+Owner decision: refuse unknown keys everywhere, not only in the floor. Every
+object in `schemas/trope-ir.schema.json` is closed (`additionalProperties:
+false`), and neither decoder looked. A floor of `{"mrege": {"k": "Single"},
+"fate": {"record": {"k": "Present"}}}` on `fuse-needs-single` got `p-sufficient`
+from both checkers, where the same floor spelt `merge` gets `p-insufficient`:
+the misspelt demand was dropped. Both decoders now return a validation fault
+`<where>: unknown key "<key>"` for a key outside the schema's properties of the
+document, a node, an edge, a grade, its `fate`, a fate value (`Present` and
+`Dropped` take `k`; `Attenuated` also `delta`; `Predicated` also `predicate`),
+a bond (`k`), a merge (`Single` takes `k`; `Fused` also `tau`), `use_model`,
+the floor and the floor's `fate`. The two checkers give the same message. An IR
+producer that writes any other key must stop: a `Present` carrying a `delta`, a
+`Single` carrying a `tau`, and a stray top-level key are refused now.
+`$schema` and `$comment` stay allowed at the top level only. Nineteen
+schema-invalid fixtures pin it (`unknown-key-*`); all nineteen got a verdict
+from both checkers before. `floor-only-unknown-key` and
+`floor-fate-only-unknown-key` are still refused, now with this message. All 20
+positive fixtures still validate and keep their verdicts. Not covered, and
+still accepted by both checkers although the schema refuses them: a `present`
+entry that is not a coordinate or is repeated, an empty edge or node id, a
+`Predicated` with no `predicate`, a `Codomain` node with no `codomain`, and a
+wrong-typed `note`, `label`, `predicate`, `codomain`, `$schema`, `$comment` or
+`use_model.id`. Nothing here is proved; the decoders are outside the Creusot
+and Verus scopes.
+
 * *Both checkers read a malformed or empty floor as no requirement, and the
 Idris2 reference ignored `profile` (2026-12-15).*
 +
