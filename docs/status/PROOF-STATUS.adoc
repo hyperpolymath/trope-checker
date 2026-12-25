@@ -254,7 +254,7 @@ locally with Agda 2.7.0.1 and agda-stdlib 2.0 (the pair `proofs.yml` pins),
 under `--safe --without-K --cubical-compatible --exact-split`; `All.agda` and
 `Smoke.agda` exited 0. No CI receipt exists yet, so `verification/pwg.json` and
 the Proof Witness Grades table below are unchanged: a grade is derived from
-receipts. The Rocq and core-Lean recheck legs of all four are *not written*.
+receipts. Rocq and core-Lean recheck legs exist for `TB.Soundness` (all nine declarations) and for `coherent-closed-▷` with `ε-coherent` and `coherent-not-closed-misbound`; they were checked locally with no axioms reported, and are *not wired* into `scripts/check-recheck-legs.sh`. `TB.TierTwo` has no recheck leg.
 
 [cols="2,3,3",options="header"]
 |===
@@ -611,11 +611,14 @@ Each is specified; none is asserted. Status words follow `spec/calculus.adoc §1
   `validate_graph`, the decoder and the JSON parser have no Creusot proof. They
   are excluded from translation, not trusted (`verification/creusot/README.adoc`).
 
-* *Recheck legs for `TB.Soundness`, `TB.TierTwo`, `TB.Coherence`, `TB.CoherenceHonest`* — Rocq and
-  core Lean (no Mathlib) transcriptions are not written. Blocker: none
-  technical; all four are finite case analyses over the same carrier as
-  `rocq/RatifiedOrder.v` and `lean4/ratified-order/`. Until they and a CI
-  receipt exist these rows stay ungraded.
+* *Recheck legs, remainder* — `TB.TierTwo` has no Rocq or Lean leg. Of
+  `TB.Coherence` and `TB.CoherenceHonest`, `incoherent-exists`,
+  `coherent-not-closed-falsified`, `honest-coherent-closed-▷` and the two
+  helper lemmas are not restated. The legs that exist
+  (`RatifiedSoundness`, `RatifiedCoherenceHonest`, in `rocq/` and
+  `lean4/ratified-order/`) are not checked by CI:
+  `scripts/check-recheck-legs.sh` audits `RatifiedOrder` only. Until that
+  gate covers them and a receipt exists these rows stay ungraded.
 * *Coherence under composition, what it means for validation* —
   `TB.Coherence` refutes closure of HC-4 coherence under stem:[\triangleright]
   in general and `TB.CoherenceHonest.honest-coherent-closed-▷` proves it on
